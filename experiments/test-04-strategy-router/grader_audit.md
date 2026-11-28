@@ -19,6 +19,38 @@ graders; only the 36 instruction questions change.
 
 The old grader passed 31% to 52% of the instruction answers the ground-truth rule fails, most for the tool routes.
 
+Correction (2026-11-28): the table above graded the answers stored in per_question.jsonl, which are cut at 500
+characters, so word-count and length rules failed answers that pass in full. Regraded from the full trace answers
+(pool_traces, same grader, sanity check passed), the 36 instruction questions go: Fast 30 to 22, Tools 33 to 23,
+Deep 35 to 30, Deep+Tools 32 to 25, Vote 36 to 32, Vote+Tools 33 to 23. Of 153: Fast 133, Tools 133, Deep 139,
+Deep+Tools 136, Vote 146, Vote+Tools 135, oracle 148. Re-grading the cut answers reproduces the table above exactly
+(19, 16, 24, 19, 28, 17), so the cut is the whole difference. The run-04 columns in test 10's pilot_unique_wins.md were
+graded the same way and are understated too.
+
+## Run-03 regraded (2026-11-28)
+
+RLVR-IFeval's ground-truth column came from Trillium's Hugging Face cache (downloaded 2026-11-19, snapshot 47c03c7), so
+nothing new was downloaded. The full answers of the 236 instruction questions per route came from Fir's pool_traces
+(fix shards over strat shards); every stored 500-character prefix matched. Graded on a Trillium login node in the
+Flotilla env (its flotilla/label_loop.grade is the same code as flotilla/routers/label_loop.grade), after the 11 sanity
+cases passed. Output: runs/run-03/graded_pilot/ (per_question.jsonl with correct_old_grader and label_old_grader kept per
+row, the same split.json, summary.json); runs/run-03/graded/ is unchanged.
+
+| Route | Old grader, 1,450 | Pilot grader, 1,450 | Instructions old to new (of 236) |
+|---|---|---|---|
+| Fast | 0.903 | 0.856 | 191 to 122 |
+| Tools | 0.926 | 0.884 | 211 to 151 |
+| Deep | 0.952 | 0.932 | 224 to 195 |
+| Deep+Tools | 0.943 | 0.910 | 210 to 163 |
+| Vote | 0.967 | 0.950 | 230 to 206 |
+| Vote+Tools | 0.963 | 0.926 | 220 to 166 |
+| Oracle of the six | 0.988 | 0.977 | 218 of 236 |
+
+Verdicts that flipped: 296 right to wrong and 13 wrong to right. Labels (cheapest correct route): Fast 1,310 to 1,241,
+Tools 75 to 90, Deep 42 to 68, Deep+Tools 5 to 9, Vote 0 to 7, Vote+Tools 1, none 17 to 34. Run-04's pool rows are
+run-03's rows copied unchanged, so run-04 needs only these rows swapped in (its LongMemEval rows keep the Haiku judge).
+Routers F30 and F31 need retraining on these labels before their numbers count (held for your yes).
+
 ## Results that used the old grader (not yet regraded)
 
 All of these include run-04's (or run-03's) 236 instruction questions. Regrading them needs RLVR-IFeval's ground-truth
@@ -27,7 +59,7 @@ is probably on Nibi. Fetching it from Hugging Face (allenai/RLVR-IFeval) is a do
 
 | Where | Result (old grader) | Regraded |
 |---|---|---|
-| Flotilla test 04 run-03 table (1,450 pool) | Fast 0.903, Tools 0.925, Deep 0.952, Deep+Tools 0.943, Vote 0.967, Vote+Tools 0.963, oracle 0.988 | pilot subset only, above |
+| Flotilla test 04 run-03 table (1,450 pool) | Fast 0.903, Tools 0.925, Deep 0.952, Deep+Tools 0.943, Vote 0.967, Vote+Tools 0.963, oracle 0.988 | done 2026-11-28 (below): Fast 0.856, Tools 0.884, Deep 0.932, Deep+Tools 0.910, Vote 0.950, Vote+Tools 0.926, oracle 0.977 |
 | Flotilla test 04 run-04 summary (1,950 with LongMemEval) | Fast 0.879 and the other routes' accuracies, best any 0.984 | not yet |
 | STATUS row 16, IDEAS 24: strategy routers on run-04 labels | F30 0.959 at 72% of Vote's compute, F31 0.963 | not yet (labels change, routers would need retraining; retraining is held for the relabel) |
 | STATUS row 26: tool use by task type | Tools beats Fast +75/-40, Deep+Tools ties Deep, Vote+Tools loses to Vote | not yet |
