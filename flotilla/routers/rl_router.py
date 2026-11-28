@@ -7,6 +7,8 @@ and the GPU-seconds so far after each step, and stops when it judges the answer 
     python -m flotilla.routers.rl_router priors    --labels DIR --items GLOB [GLOB ...] --router-dir DIR --out FILE [--held-out]
     python -m flotilla.routers.rl_router estimate  --labels DIR --items GLOB [GLOB ...] --out DIR      # GPU-hours from the labels
     python -m flotilla.routers.rl_router exclusions --audit DIR --out FILE                             # wrong-gold id list
+    python -m flotilla.routers.rl_router offline-train    --labels DIR --items GLOB [GLOB ...] --out DIR [--answers route_answers.jsonl.gz]   # no GPU
+    python -m flotilla.routers.rl_router offline-evaluate --labels DIR --items GLOB [GLOB ...] --out DIR [--answers ...] [--held-out]
 
 Design (test-04 README, Setup > Routers item 5). Actions: the ten routes (flotilla/strategy_labels.ORDER) plus stop.
 Each route step is one full run of that route through the normal Flotilla loop (flotilla/core/system.answer: solver, vote,
@@ -1186,7 +1188,7 @@ def report(out: Path, data: Data, ids: list[str], split: str, chains: list[dict]
                "gpu_seconds": float(np.mean([c["gpu_seconds"] for c in run])),
                "output_tokens": float(np.mean([c["tokens_out"] for c in run]))}
         chains_c = Counter(" > ".join(s["route"] for s in c["steps"]) for c in run)
-        rows.append(row("rl", f"RL router (live chains, alpha={cfg.alpha})", res,
+        rows.append(row("rl", f"RL router ({"replayed" if title.startswith("OFFLINE") else "live"} chains, alpha={cfg.alpha})", res,
                         round(float(np.mean([c["n_steps"] for c in run])), 2),
                         "; ".join(f"{k}:{v}" for k, v in chains_c.most_common(8)), bo["count"], bo["excluded_solved"]))
     picks = [prior.get(i, data.items[i])[1] for i in ids]
@@ -1326,6 +1328,90 @@ def cmd_dry_run(a) -> None:
           f"(+{bo_tr['excluded_solved']} wrong gold)", flush=True)
 
 
+# ---------------------------------------------------------------- offline (stored answers only, no GPU)
+
+def apply_answers(data: Data, path: str | None) -> int:
+    """Puts the full stored answers (route_answers.jsonl[.gz]: id, route, final_answer, correct) into the label rows,
+    which keep only the first 500 characters. Refuses a file whose verdicts or prefixes disagree with the labels."""
+    if not path:
+        return 0
+    import gzip
+    n, bad = 0, []
+    with (gzip.open(path, "rt") if str(path).endswith(".gz") else open(path)) as f:
+        for line in f:
+            r = json.loads(line)
+            v = (data.rows.get(r["id"]) or {}).get(r["route"])
+            if not isinstance(v, dict):
+                continue
+            full = r.get("final_answer")
+            if (full or "")[:500] != (v.get("answer") or "")[:500] or bool(r.get("correct", v["correct"])) != bool(v["correct"]):
+                bad.append((r["id"], r["route"]))
+                continue
+            v["answer"] = full
+            n += 1
+    if bad:
+        raise SystemExit(f"{len(bad)} stored answers disagree with the labels (prefix or verdict), e.g. {bad[:5]}")
+    return n
+
+
+def _offline_config(out: Path, extra: dict) -> None:
+    p = out / "rl_config.json"
+    if p.exists() and not json.loads(p.read_text()).get("offline"):
+        raise SystemExit(f"{p} is a live run's folder; offline runs need their own --out")
+
+
+def cmd_offline_train(a) -> None:
+    """Trains the RL router by replaying stored route outcomes: a step returns the labels' answer, GPU-seconds and
+    tokens for (question, route) and the verifier's verdict on that answer (ReplayRunner); grading uses the labels'
+    verdicts (LabelGrader). One stored run per route, so sampled routes are not repeated (max_repeats = 1); every chain
+    is a chain of stored routes. No model calls and no GPU."""
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    _offline_config(out, {})
+    data = load_data(a.labels, a.items, ["train"])
+    n = apply_answers(data, a.answers)
+    ids = list(data.ids["train"])
+    if a.ids:
+        bad = [i for i in a.ids if i not in set(ids)]
+        if bad:
+            raise SystemExit(f"--ids must be train questions; not in train: {bad[:5]}")
+        ids = [i for i in ids if i in set(a.ids)]
+    a.max_repeats, a.warm_start_epochs = 1, 0
+    cfg = RLConfig.from_args(a)
+    prior = make_prior(a.prior, data, data.ids["train"], a.prior_tau)
+    check_config(out, cfg, {"prior": a.prior, "labels_hashes": data.hashes, "seed": a.seed, "labels": data.labels_dir,
+                            "questions": len(ids), "offline": True, "full_answers": n})
+    t0 = time.time()
+    asyncio.run(train_async(a, data, ids, ReplayRunner(data), LabelGrader(data.rows), out, cfg, prior))
+    print(f"[offline-train] {len(ids)} questions x {a.epochs} epochs replayed in {time.time() - t0:.1f} s "
+          f"({n} full answers)", flush=True)
+
+
+def cmd_offline_evaluate(a) -> None:
+    """Greedy chains on dev (or held-out with --held-out) from stored outcomes, as offline-train; same table as
+    `evaluate`, written as table_<split>_offline. A replay can only reach answers some stored route gave."""
+    out = Path(a.out)
+    _offline_config(out, {})
+    split = "held_out" if a.held_out else "dev"
+    data = load_data(a.labels, a.items, ["train", split], held_out_ok=a.held_out)
+    apply_answers(data, a.answers)
+    policy = Policy.load(Path(a.policy) if a.policy else out / "policy.npz")
+    for k in ("max_steps", "max_gpu_s"):
+        if getattr(a, k, None) is not None:
+            setattr(policy.cfg, k, getattr(a, k))
+    policy.cfg.max_repeats = 1
+    conf = json.loads((out / "rl_config.json").read_text()) if (out / "rl_config.json").exists() else {}
+    prior = make_prior(a.prior or conf.get("prior", "route-accuracy"), data, data.ids["train"], a.prior_tau)
+    ids = list(data.ids[split])
+    ctx = Ctx(data, prior, policy.cfg, a.seed, allow_held_out=a.held_out)
+    name = f"eval_{split}_offline"
+    asyncio.run(eval_async([data.items[i] for i in ids], ctx, policy, ReplayRunner(data), LabelGrader(data.rows), out,
+                           name, a.concurrency, None))
+    report(out, data, ids, split, read_jsonl(out / f"chains_{name}.jsonl"), prior, policy.cfg, read_exclusions(a.exclude),
+           a.exclude, dry=False, stem=f"table_{split}_offline",
+           title="OFFLINE REPLAY: every step is a stored route outcome (labels), not a new model call. ")
+
+
 # ---------------------------------------------------------------- estimate (labels only)
 
 def cmd_estimate(a) -> None:
@@ -1378,8 +1464,9 @@ def cmd_exclusions(a) -> None:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for c in ("train", "evaluate", "dry-run", "priors", "estimate", "exclusions"):
+    for c in ("train", "evaluate", "dry-run", "priors", "estimate", "exclusions", "offline-train", "offline-evaluate"):
         p = sub.add_parser(c)
+        ev = c in ("evaluate", "offline-evaluate")
         if c == "exclusions":
             p.add_argument("--audit", required=True, help="always-wrong audit folder: diagnosis.json, always_wrong.md")
             p.add_argument("--out", required=True)
@@ -1395,13 +1482,13 @@ def main(argv=None) -> None:
             p.add_argument("--device", default=None)
             p.add_argument("--held-out", action="store_true")
             continue
-        p.add_argument("--prior", default=None if c == "evaluate" else "route-accuracy",
+        p.add_argument("--prior", default=None if ev else "route-accuracy",
                        help="file:PRIORS.jsonl (from `priors`) or route-accuracy")
         p.add_argument("--prior-tau", type=float, default=0.95)
-        p.add_argument("--alpha", type=float, default=None if c == "evaluate" else 0.001, help="reward penalty per GPU-second")
-        p.add_argument("--max-steps", type=int, default=None if c == "evaluate" else 3)
-        p.add_argument("--max-gpu-s", type=float, default=None if c == "evaluate" else 60.0, help="per question")
-        if c != "evaluate":
+        p.add_argument("--alpha", type=float, default=None if ev else 0.001, help="reward penalty per GPU-second")
+        p.add_argument("--max-steps", type=int, default=None if ev else 3)
+        p.add_argument("--max-gpu-s", type=float, default=None if ev else 60.0, help="per question")
+        if not ev:
             p.add_argument("--max-repeats", type=int, default=2, help="runs of one sampled route on one item, in all")
             p.add_argument("--final-rule", choices=["last_accept", "last", "vote"], default="last_accept")
             p.add_argument("--prior-strength", type=float, default=5.0)
@@ -1414,6 +1501,16 @@ def main(argv=None) -> None:
         p.add_argument("--stop-after", type=float, default=None, help="seconds; no new chain starts after this")
         if c == "estimate":
             p.add_argument("--startup-minutes", type=float, default=10.0, help="vLLM start per job")
+            continue
+        if c.startswith("offline-"):
+            p.add_argument("--answers", default=None,
+                           help="route_answers.jsonl(.gz): the full stored answers (per_question.jsonl keeps 500 characters)")
+            p.add_argument("--exclude", default=None, help="excluded ids for beyond_oracle (`exclusions` output)")
+            if c == "offline-train":
+                p.add_argument("--ids", nargs="*", help="only these train questions")
+            else:
+                p.add_argument("--held-out", action="store_true", help="evaluate on held-out (once, at the end); dev otherwise")
+                p.add_argument("--policy", default=None, help="default: <out>/policy.npz")
             continue
         if c == "dry-run":
             p.add_argument("--n", type=int, default=20)
@@ -1446,7 +1543,8 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     t0 = time.time()
     {"train": cmd_train, "evaluate": cmd_evaluate, "dry-run": cmd_dry_run, "priors": cmd_priors,
-     "estimate": cmd_estimate, "exclusions": cmd_exclusions}[a.cmd](a)
+     "estimate": cmd_estimate, "exclusions": cmd_exclusions, "offline-train": cmd_offline_train,
+     "offline-evaluate": cmd_offline_evaluate}[a.cmd](a)
     print(f"[rl_router] {a.cmd} done in {time.time() - t0:.1f} s", flush=True)
 
 

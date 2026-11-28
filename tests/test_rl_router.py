@@ -398,3 +398,41 @@ def test_estimate_from_labels(tmp_path):
     est = json.loads((tmp_path / "est" / "estimate.json").read_text())
     assert est["train_questions_per_epoch"] == len(TRAIN) and est["train_gpu_hours"] > 0
     assert est["simulation"]["dev_greedy"]["questions"] == len(DEV)
+
+
+# ---------------------------------------------------------------- offline mode (stored outcomes, no model)
+
+def test_offline_train_and_evaluate_replay_stored_routes_without_a_model(tmp_path, monkeypatch):
+    """offline-train / offline-evaluate never build a client (system.client_for raises), replay only stored routes
+    once each, take full answers from --answers, refuse answers that disagree with the labels and a live run's folder."""
+    import gzip
+    labels, items, _, _ = make_fixture(tmp_path)
+    monkeypatch.setattr(system, "client_for", lambda srv: (_ for _ in ()).throw(AssertionError("offline called a model")))
+    ans = tmp_path / "route_answers.jsonl.gz"
+    rows = [json.loads(l) for l in open(f"{labels}/per_question.jsonl") if l.startswith('{"id": "q')]
+    with gzip.open(ans, "wt") as f:
+        for r in rows:
+            for rt in ROUTES6:
+                f.write(json.dumps({"id": r["id"], "route": rt, "final_answer": r[rt]["answer"], "correct": r[rt]["correct"]}) + "\n")
+    out = tmp_path / "off"
+    rl.main(["offline-train", "--labels", labels, "--items", *items, "--out", str(out), "--answers", str(ans), "--epochs", "1"])
+    conf = json.loads((out / "rl_config.json").read_text())
+    assert conf["offline"] and conf["cfg"]["max_repeats"] == 1 and conf["full_answers"] == len(TRAIN) * 6
+    chains = rl.read_jsonl(out / "chains_train.jsonl")
+    assert len(chains) == len(TRAIN) and (out / "policy.npz").exists()
+    for c in chains:
+        routes = [s["route"] for s in c["steps"]]
+        assert len(routes) == len(set(routes)) and all(r in ROUTES6 for r in routes)
+    rl.main(["offline-evaluate", "--labels", labels, "--items", *items, "--out", str(out), "--answers", str(ans)])
+    assert len(rl.read_jsonl(out / "chains_eval_dev_offline.jsonl")) == len(DEV)
+    tab = (out / "table_dev_offline.md").read_text()
+    assert "OFFLINE REPLAY" in tab and "replayed chains" in tab
+    with gzip.open(ans, "wt") as f:        # a verdict that disagrees with the labels is refused
+        f.write(json.dumps({"id": "q00", "route": "fast", "final_answer": GOLD, "correct": False}) + "\n")
+    with pytest.raises(SystemExit, match="disagree"):
+        rl.main(["offline-train", "--labels", labels, "--items", *items, "--out", str(tmp_path / "off2"), "--answers", str(ans)])
+    live = tmp_path / "live"
+    live.mkdir()
+    (live / "rl_config.json").write_text(json.dumps({"cfg": {}, "prior": "route-accuracy"}))
+    with pytest.raises(SystemExit, match="live run"):
+        rl.main(["offline-train", "--labels", labels, "--items", *items, "--out", str(live)])

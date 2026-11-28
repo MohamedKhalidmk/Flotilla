@@ -1,0 +1,9 @@
+# Flotilla on Colab: router training (CPU or T4), offline RL, grading. Colab already has torch, transformers, numpy, scipy.
+huggingface_hub>=1.0
+scikit-learn>=1.5
+sympy>=1.13
+math-verify>=0.7
+langdetect>=1.0.9
+openai>=1.50        # imported by flotilla.core.system; offline mode makes no model calls
+pyyaml>=6.0
+pyarrow>=15
