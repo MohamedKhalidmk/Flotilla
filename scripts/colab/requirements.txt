@@ -5,6 +5,6 @@ scikit-learn>=1.5
 sympy>=1.13
 math-verify>=0.7
 langdetect>=1.0.9
-openai>=1.50        # imported by flotilla.core.system; offline mode makes no model calls
+openai>=1.50        # imported by flotilla.core.system; overlap_check.py calls the API only when you run it
 pyyaml>=6.0
 pyarrow>=15

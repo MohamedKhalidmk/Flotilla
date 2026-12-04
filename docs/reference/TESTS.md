@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-130 tests in 18 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+138 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -122,6 +122,20 @@ Memory routes (flotilla/memory/memory_route.py): availability, GRAFT documents, 
 | `test_sonnet_tiebreak_replaces_only_split_groups` | Checks that the tiebreak picks only groups whose verdicts split, replaces their verdict with Sonnet's (keeping the Haiku majority), and that the Sonnet judge turns thinking off with between_tools. | a tiebreak that touches unanimous groups, or a Sonnet call rejected for sending thinking disabled. |
 | `test_passage_presets_and_the_passage_block_reach_qwen` | Checks that the passage presets carry their G IDs and one shared passage budget, that G49 keeps the guide, and that a retrieval with a passage block makes the Memory task show the passages instead of the facts, with the passage counts in the trace. | arms compared on different budgets, or Qwen still seeing the fact list on a passage arm. |
 
+## [tests/test_overlap_check.py](../../tests/test_overlap_check.py)
+
+scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pass rule, with a fake model call.
+
+| Test | What it checks | Guards against |
+|---|---|---|
+| `test_system_prompts_are_run03s` | Checks that the overlap check's system prompt per task type is run-03's text, character for character. | a prompt edit or a wording swap that makes API answers incomparable with run-03's labels. |
+| `test_routes_match_run03_configs` | Checks that the Fast and Deep settings (one greedy sample, 32,768 cap, no tools, thinking) match run-03's configs. | an API run with a different cap, sampling or thinking switch than the labels it is compared to. |
+| `test_accepted_answer_makes_one_call` | Checks that an answer the verifier accepts takes one call with the system prompt and the bare question. | extra calls or a changed user turn on the API run. |
+| `test_reject_gets_one_retry_with_the_previous_turn` | Checks that a rejected answer gets one retry with the previous turn and verifier.v2's message, and the retry's answer stands. | a retry loop that differs from run-03 (no retry, two retries, or the first answer kept). |
+| `test_pass_rule_within_spread` | Checks that gaps inside the per-source spread (instructions -4, AIME +3) pass. | a pass rule stricter than the measured run-to-run spread. |
+| `test_pass_rule_fails_outside_spread` | Checks that a GSM8K gap of 2 (allowed 1) fails the route. | a pass rule that lets a real accuracy drop through. |
+| `test_pass_rule_catches_capped_thinking_and_thinking_left_on` | Checks that Deep at half run-03's tokens and Fast with reasoning tokens both fail. | a provider that caps Deep's thinking or ignores the thinking-off switch. |
+
 ## [tests/test_references.py](../../tests/test_references.py)
 
 | Test | What it checks | Guards against |
@@ -150,6 +164,7 @@ flotilla/routers/rl_router.py with fake models only: masks, stop, the supervised
 | `test_evaluate_on_dev_reports_beyond_oracle_with_chains` | Checks that evaluate on dev writes chains, a table and a beyond-oracle report when a second vote run solves questions every fixed route missed. | the beyond-oracle table counting a wrong-gold question, or losing the repeat number of a sampled step. |
 | `test_dry_run_end_to_end` | Checks that the dry-run command writes a table marked DRY RUN, the wrong-gold exclusions, and six train and six eval chains. | dry-run output that could be mistaken for a real result. |
 | `test_estimate_from_labels` | Checks that the estimate command counts train questions per epoch, gives positive GPU-hours, and simulates the dev questions. | a compute estimate that leaves out the dev questions or reports zero GPU-hours. |
+| `test_offline_train_and_evaluate_replay_stored_routes_without_a_model` | Checks that offline-train and offline-evaluate replay stored routes once each, with full answers, and build no client. | an offline run that calls a model, or uses answers that disagree with the labels. |
 
 ## [tests/test_session_docs.py](../../tests/test_session_docs.py)
 

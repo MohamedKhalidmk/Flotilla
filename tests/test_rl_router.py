@@ -403,8 +403,8 @@ def test_estimate_from_labels(tmp_path):
 # ---------------------------------------------------------------- offline mode (stored outcomes, no model)
 
 def test_offline_train_and_evaluate_replay_stored_routes_without_a_model(tmp_path, monkeypatch):
-    """offline-train / offline-evaluate never build a client (system.client_for raises), replay only stored routes
-    once each, take full answers from --answers, refuse answers that disagree with the labels and a live run's folder."""
+    """Checks that offline-train and offline-evaluate replay stored routes once each, with full answers, and build no client.
+    Guards against: an offline run that calls a model, or uses answers that disagree with the labels."""
     import gzip
     labels, items, _, _ = make_fixture(tmp_path)
     monkeypatch.setattr(system, "client_for", lambda srv: (_ for _ in ()).throw(AssertionError("offline called a model")))
