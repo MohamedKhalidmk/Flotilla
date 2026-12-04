@@ -1,5 +1,6 @@
 # Flotilla on Colab: router training (CPU or T4), offline RL, grading. Colab already has torch, transformers, numpy, scipy.
 huggingface_hub>=1.0
+datasets>=3.0          # ready-to-load Parquet tables (configs: blocks)
 scikit-learn>=1.5
 sympy>=1.13
 math-verify>=0.7
