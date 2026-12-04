@@ -1,0 +1,31 @@
+{
+ "item_id": "toy-country-same",
+ "graph_key": "50cdeb1f070456a9",
+ "graph_file": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n/graphs/toy-country-same.50cdeb1f070456a9.json",
+ "chunks": 3,
+ "chunk_chars": 687,
+ "wall_seconds": 22.089,
+ "llm_calls": 6,
+ "input_tokens": 3346,
+ "output_tokens": 1080,
+ "llm_seconds": 21.879,
+ "graph": {
+  "entities": 7,
+  "facts": 5,
+  "supersedes_edges": 0,
+  "current_facts": 5
+ },
+ "writer": {
+  "ops": {
+   "ADD": 5
+  },
+  "rejected": {},
+  "parse_failures": 4,
+  "salvaged": 0,
+  "writer_llm_calls": 6,
+  "linking": {}
+ },
+ "graft_commit": "dd0045f",
+ "llm": "local:qwen_w4a16",
+ "built_at": 1795348585.3364968
+}

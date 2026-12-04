@@ -1,0 +1,32 @@
+{
+ "item_id": "toy-country-reworded",
+ "graph_key": "4082a2d365fb9367",
+ "graph_file": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n/graphs/toy-country-reworded.4082a2d365fb9367.json",
+ "chunks": 3,
+ "chunk_chars": 717,
+ "wall_seconds": 17.993,
+ "llm_calls": 6,
+ "input_tokens": 2866,
+ "output_tokens": 834,
+ "llm_seconds": 17.188,
+ "graph": {
+  "entities": 11,
+  "facts": 9,
+  "supersedes_edges": 1,
+  "current_facts": 8
+ },
+ "writer": {
+  "ops": {
+   "ADD": 8,
+   "SUPERSEDE": 1
+  },
+  "rejected": {},
+  "parse_failures": 0,
+  "salvaged": 0,
+  "writer_llm_calls": 6,
+  "linking": {}
+ },
+ "graft_commit": "dd0045f",
+ "llm": "local:qwen_w4a16",
+ "built_at": 1795348581.2675564
+}

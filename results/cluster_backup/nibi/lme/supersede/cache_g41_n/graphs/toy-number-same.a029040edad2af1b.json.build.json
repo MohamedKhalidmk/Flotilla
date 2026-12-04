@@ -1,0 +1,32 @@
+{
+ "item_id": "toy-number-same",
+ "graph_key": "a029040edad2af1b",
+ "graph_file": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n/graphs/toy-number-same.a029040edad2af1b.json",
+ "chunks": 3,
+ "chunk_chars": 657,
+ "wall_seconds": 17.998,
+ "llm_calls": 6,
+ "input_tokens": 2766,
+ "output_tokens": 834,
+ "llm_seconds": 17.193,
+ "graph": {
+  "entities": 10,
+  "facts": 8,
+  "supersedes_edges": 1,
+  "current_facts": 7
+ },
+ "writer": {
+  "ops": {
+   "ADD": 7,
+   "SUPERSEDE": 1
+  },
+  "rejected": {},
+  "parse_failures": 0,
+  "salvaged": 0,
+  "writer_llm_calls": 6,
+  "linking": {}
+ },
+ "graft_commit": "dd0045f",
+ "llm": "local:qwen_w4a16",
+ "built_at": 1795348581.2618768
+}

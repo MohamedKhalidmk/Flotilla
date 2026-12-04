@@ -1,0 +1,110 @@
+[
+ {
+  "item_id": "toy-country-same",
+  "cache": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n",
+  "old": "France",
+  "new": "Canada",
+  "anchor": null,
+  "extract": false,
+  "link": false,
+  "retrieve": false,
+  "old_facts": [],
+  "new_facts": [],
+  "supersedes": [],
+  "retrieved_first": null,
+  "retrieved_mentions": []
+ },
+ {
+  "item_id": "toy-country-reworded",
+  "cache": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n",
+  "old": "France",
+  "new": "Canada",
+  "anchor": null,
+  "extract": true,
+  "link": true,
+  "retrieve": true,
+  "old_facts": [
+   "f:0: user | based in | Lyon, France"
+  ],
+  "new_facts": [
+   "f:8: user | current home country | Canada"
+  ],
+  "supersedes": [
+   "f:0 superseded by f:7"
+  ],
+  "retrieved_first": {
+   "rank": 1,
+   "fact": "user | current home country | Canada",
+   "outdated": false
+  },
+  "retrieved_mentions": [
+   {
+    "rank": 1,
+    "value": "Canada",
+    "outdated": false
+   }
+  ]
+ },
+ {
+  "item_id": "toy-number-same",
+  "cache": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n",
+  "old": "10",
+  "new": "50",
+  "anchor": "book",
+  "extract": true,
+  "link": true,
+  "retrieve": true,
+  "old_facts": [
+   "f:0: user | number of books read this year | 10"
+  ],
+  "new_facts": [
+   "f:7: user | books read this year | 50"
+  ],
+  "supersedes": [
+   "f:0 superseded by f:7"
+  ],
+  "retrieved_first": {
+   "rank": 1,
+   "fact": "user | books read this year | 50",
+   "outdated": false
+  },
+  "retrieved_mentions": [
+   {
+    "rank": 1,
+    "value": "50",
+    "outdated": false
+   }
+  ]
+ },
+ {
+  "item_id": "toy-number-reworded",
+  "cache": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n",
+  "old": "10",
+  "new": "50",
+  "anchor": "episode",
+  "extract": true,
+  "link": true,
+  "retrieve": true,
+  "old_facts": [
+   "f:0: user | currently watching | episode 10 of the History series on Crash Course"
+  ],
+  "new_facts": [
+   "f:8: user | finished | 50th History episode on Crash Course"
+  ],
+  "supersedes": [
+   "f:0 superseded by f:8"
+  ],
+  "retrieved_first": {
+   "rank": 1,
+   "fact": "user | finished | 50th History episode on Crash Course",
+   "outdated": false
+  },
+  "retrieved_mentions": [
+   {
+    "rank": 1,
+    "value": "50",
+    "outdated": false
+   }
+  ]
+ }
+]

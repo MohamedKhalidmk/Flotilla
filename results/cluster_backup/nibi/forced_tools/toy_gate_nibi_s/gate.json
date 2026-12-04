@@ -1,0 +1,171 @@
+{
+ "passed": true,
+ "rows": [
+  {
+   "route": "forced_code",
+   "item_id": "toy-code-1",
+   "final_answer": "76127",
+   "right": true,
+   "calls": 2,
+   "tool_calls": 1,
+   "problems": []
+  },
+  {
+   "route": "forced_code",
+   "item_id": "toy-code-2",
+   "final_answer": "24",
+   "right": true,
+   "calls": 2,
+   "tool_calls": 1,
+   "problems": []
+  },
+  {
+   "route": "forced_code",
+   "item_id": "toy-code-3",
+   "final_answer": "599.55",
+   "right": true,
+   "calls": 9,
+   "tool_calls": 8,
+   "problems": []
+  },
+  {
+   "route": "forced_code",
+   "item_id": "toy-code-4",
+   "final_answer": "import sys\nnums = sys.stdin.read().split()\nprint(int(nums[0]) + int(nums[1]))",
+   "right": true,
+   "calls": 7,
+   "tool_calls": 5,
+   "problems": []
+  },
+  {
+   "route": "forced_sympy",
+   "item_id": "toy-sympy-1",
+   "final_answer": "4",
+   "right": true,
+   "calls": 4,
+   "tool_calls": 3,
+   "problems": []
+  },
+  {
+   "route": "forced_sympy",
+   "item_id": "toy-sympy-2",
+   "final_answer": "4",
+   "right": true,
+   "calls": 4,
+   "tool_calls": 3,
+   "problems": []
+  },
+  {
+   "route": "forced_sympy",
+   "item_id": "toy-sympy-3",
+   "final_answer": "1/3",
+   "right": true,
+   "calls": 3,
+   "tool_calls": 2,
+   "problems": []
+  },
+  {
+   "route": "forced_rules",
+   "item_id": "toy-rules-1",
+   "final_answer": "the capital of france is paris.",
+   "right": true,
+   "calls": 4,
+   "tool_calls": 2,
+   "problems": [],
+   "rules_listed": [
+    "language:response_language",
+    "change_case:english_lowercase"
+   ],
+   "ground_truth_rule": "validate_lowercase"
+  },
+  {
+   "route": "forced_rules",
+   "item_id": "toy-rules-2",
+   "final_answer": "* Cats are obligate carnivores, meaning they require meat in their diet to obtain essential nutrients like taurine.\n* Cats can rotate their ears 180 degrees, allowing them to detect subtle sounds and locate prey or threats.\n* Cats sleep for about 12 to 16 hours a day, spending roughly two-thirds of their lives sleeping.",
+   "right": true,
+   "calls": 4,
+   "tool_calls": 2,
+   "problems": [],
+   "rules_listed": [
+    "detectable_format:number_bullet_lists"
+   ],
+   "ground_truth_rule": "verify_bullet_points"
+  },
+  {
+   "route": "forced_rules",
+   "item_id": "rlvrif-2683",
+   "final_answer": "<<Answer>>\nCyberdyne Systems",
+   "right": true,
+   "calls": 4,
+   "tool_calls": 2,
+   "problems": [],
+   "rules_listed": [
+    "detectable_format:title"
+   ],
+   "ground_truth_rule": "validate_title"
+  },
+  {
+   "route": "forced_rules",
+   "item_id": "rlvrif-12433",
+   "final_answer": "No I can't\nBefore I forget: The provided plot does not state how much Jimmy lost from his investment.",
+   "right": true,
+   "calls": 3,
+   "tool_calls": 1,
+   "problems": [],
+   "rules_listed": [
+    "detectable_content:postscript"
+   ],
+   "ground_truth_rule": "verify_postscript"
+  },
+  {
+   "route": "forced_rules",
+   "item_id": "rlvrif-10704",
+   "final_answer": "C",
+   "right": false,
+   "calls": 10,
+   "tool_calls": 6,
+   "problems": [],
+   "rules_listed": [
+    "length_constraints:number_words",
+    "detectable_format:constrained_response"
+   ],
+   "ground_truth_rule": "validate_word_constraint"
+  },
+  {
+   "route": "self_check",
+   "item_id": "toy-self-1",
+   "final_answer": "391",
+   "right": true,
+   "calls": 2,
+   "tool_calls": 1,
+   "problems": []
+  },
+  {
+   "route": "self_check",
+   "item_id": "toy-self-2",
+   "final_answer": "45",
+   "right": true,
+   "calls": 2,
+   "tool_calls": 1,
+   "problems": []
+  },
+  {
+   "route": "self_check",
+   "item_id": "toy-self-3",
+   "final_answer": "B",
+   "right": true,
+   "calls": 2,
+   "tool_calls": 1,
+   "problems": []
+  },
+  {
+   "route": "self_check",
+   "item_id": "toy-self-4",
+   "final_answer": "import sys\n\na, b = map(int, sys.stdin.read().split())\nprint(a + b)",
+   "right": true,
+   "calls": 3,
+   "tool_calls": 1,
+   "problems": []
+  }
+ ]
+}

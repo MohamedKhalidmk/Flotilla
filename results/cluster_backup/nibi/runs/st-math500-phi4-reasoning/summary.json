@@ -1,0 +1,15 @@
+{
+  "name": "st-math500-phi4-reasoning",
+  "model": "microsoft/Phi-4-reasoning",
+  "variant": {},
+  "n": 25,
+  "accuracy": 0.84,
+  "correct": 21,
+  "truncated": 20,
+  "tokens_in": 7535,
+  "tokens_out": 518715,
+  "wall_seconds": 868.1,
+  "tp": 1,
+  "max_tokens": 24576,
+  "gen_tokens_per_s": 597.5
+}

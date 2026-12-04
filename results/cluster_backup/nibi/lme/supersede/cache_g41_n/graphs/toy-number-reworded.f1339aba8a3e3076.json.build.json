@@ -1,0 +1,32 @@
+{
+ "item_id": "toy-number-reworded",
+ "graph_key": "f1339aba8a3e3076",
+ "graph_file": "/scratch/khaledmk/flotilla/lme/supersede/cache_g41_n/graphs/toy-number-reworded.f1339aba8a3e3076.json",
+ "chunks": 3,
+ "chunk_chars": 831,
+ "wall_seconds": 19.918,
+ "llm_calls": 6,
+ "input_tokens": 2972,
+ "output_tokens": 951,
+ "llm_seconds": 19.521,
+ "graph": {
+  "entities": 12,
+  "facts": 10,
+  "supersedes_edges": 1,
+  "current_facts": 9
+ },
+ "writer": {
+  "ops": {
+   "ADD": 9,
+   "SUPERSEDE": 1
+  },
+  "rejected": {},
+  "parse_failures": 0,
+  "salvaged": 0,
+  "writer_llm_calls": 6,
+  "linking": {}
+ },
+ "graft_commit": "dd0045f",
+ "llm": "local:qwen_w4a16",
+ "built_at": 1795348583.2010179
+}

@@ -1,0 +1,10 @@
+{
+ "run_seconds": 623.6,
+ "servers": {
+  "gptoss": {
+   "gpus": 1,
+   "gpu_seconds_run": 623.6,
+   "gpu_seconds_incl_startup": 644.2
+  }
+ }
+}

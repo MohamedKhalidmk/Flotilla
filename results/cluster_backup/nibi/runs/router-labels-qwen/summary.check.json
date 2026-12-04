@@ -1,0 +1,10 @@
+{
+  "shard": 0,
+  "num_shards": 1,
+  "name": "qwen",
+  "model": "Qwen/Qwen3.8-27B",
+  "n": 34,
+  "correct": 10,
+  "tokens_out": 175276,
+  "wall_seconds": 374.6
+}

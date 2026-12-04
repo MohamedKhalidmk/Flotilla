@@ -1,0 +1,14 @@
+{
+  "name": "smoke-phi-fp8",
+  "model": "/scratch/khaledmk/flotilla/quant/phi4-reasoning-plus-fp8",
+  "n": 3,
+  "accuracy": 1.0,
+  "correct": 3,
+  "truncated": 2,
+  "tokens_in": 930,
+  "tokens_out": 11508,
+  "wall_seconds": 30.5,
+  "tp": 1,
+  "max_tokens": 4096,
+  "gen_tokens_per_s": 377.0
+}
