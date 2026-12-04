@@ -1,0 +1,78 @@
+row,source,questions,accuracy,picked
+label,aime,41,0.9268,fast:27 tools:1 deep:13
+label,gsm8k,41,0.9756,fast:1 tools:1 deep:39
+label,ifeval_like,36,0.8333,fast:34 tools:1 deep:1
+label,lcb,12,0.9167,fast:10 tools:2
+label,longmemeval_s,76,0.8289,fast:76
+label,math,52,0.9423,fast:10 tools:2 deep:40
+label,mmlu_pro,35,0.9429,fast:15 deep:20
+success,aime,41,1.0,deep:19 vote_tools:21 vote:1
+success,gsm8k,41,0.9756,fast:1 deep:5 vote_tools:27 vote:8
+success,ifeval_like,36,0.9722,deep:1 deep_tools:1 vote_tools:24 vote:10
+success,lcb,12,1.0,vote_tools:12
+success,longmemeval_s,76,0.8947,deep_tools:14 vote_tools:5 vote:57
+success,math,52,1.0,deep:22 vote_tools:29 vote:1
+success,mmlu_pro,35,0.8857,vote_tools:35
+bge_lr,aime,41,0.9756,vote:41
+bge_lr,gsm8k,41,0.9756,vote:41
+bge_lr,ifeval_like,36,1.0,vote:36
+bge_lr,lcb,12,1.0,vote_tools:3 vote:9
+bge_lr,longmemeval_s,76,0.9211,vote:76
+bge_lr,math,52,1.0,vote_tools:1 vote:51
+bge_lr,mmlu_pro,35,0.9429,vote:35
+knn,aime,41,0.9756,deep:30 deep_tools:3 vote_tools:1 vote:7
+knn,gsm8k,41,0.9756,fast:6 tools:5 deep:20 deep_tools:6 vote_tools:2 vote:2
+knn,ifeval_like,36,0.9722,tools:7 deep:9 deep_tools:1 vote_tools:5 vote:14
+knn,lcb,12,0.9167,tools:1 deep:1 deep_tools:2 vote_tools:8
+knn,longmemeval_s,76,0.9211,tools:1 deep:7 deep_tools:9 vote_tools:27 vote:32
+knn,math,52,1.0,tools:1 deep:46 deep_tools:1 vote_tools:2 vote:2
+knn,mmlu_pro,35,0.8857,tools:1 deep:12 deep_tools:2 vote_tools:16 vote:4
+fixed:fast,aime,41,0.878,fast:41
+fixed:fast,gsm8k,41,0.9756,fast:41
+fixed:fast,ifeval_like,36,0.8333,fast:36
+fixed:fast,lcb,12,0.9167,fast:12
+fixed:fast,longmemeval_s,76,0.8289,fast:76
+fixed:fast,math,52,0.9423,fast:52
+fixed:fast,mmlu_pro,35,0.9429,fast:35
+fixed:tools,aime,41,0.9756,tools:41
+fixed:tools,gsm8k,41,0.9756,tools:41
+fixed:tools,ifeval_like,36,0.9167,tools:36
+fixed:tools,lcb,12,1.0,tools:12
+fixed:tools,longmemeval_s,76,0.8289,tools:76
+fixed:tools,math,52,0.9423,tools:52
+fixed:tools,mmlu_pro,35,0.8571,tools:35
+fixed:deep,aime,41,0.9268,deep:41
+fixed:deep,gsm8k,41,0.9756,deep:41
+fixed:deep,ifeval_like,36,0.9722,deep:36
+fixed:deep,lcb,12,0.9167,deep:12
+fixed:deep,longmemeval_s,76,0.9211,deep:76
+fixed:deep,math,52,1.0,deep:52
+fixed:deep,mmlu_pro,35,0.8857,deep:35
+fixed:deep_tools,aime,41,0.9512,deep_tools:41
+fixed:deep_tools,gsm8k,41,0.9756,deep_tools:41
+fixed:deep_tools,ifeval_like,36,0.8889,deep_tools:36
+fixed:deep_tools,lcb,12,1.0,deep_tools:12
+fixed:deep_tools,longmemeval_s,76,0.8421,deep_tools:76
+fixed:deep_tools,math,52,1.0,deep_tools:52
+fixed:deep_tools,mmlu_pro,35,0.8571,deep_tools:35
+fixed:vote_tools,aime,41,1.0,vote_tools:41
+fixed:vote_tools,gsm8k,41,0.9756,vote_tools:41
+fixed:vote_tools,ifeval_like,36,0.9167,vote_tools:36
+fixed:vote_tools,lcb,12,1.0,vote_tools:12
+fixed:vote_tools,longmemeval_s,76,0.8816,vote_tools:76
+fixed:vote_tools,math,52,1.0,vote_tools:52
+fixed:vote_tools,mmlu_pro,35,0.8857,vote_tools:35
+fixed:vote,aime,41,0.9756,vote:41
+fixed:vote,gsm8k,41,0.9756,vote:41
+fixed:vote,ifeval_like,36,1.0,vote:36
+fixed:vote,lcb,12,1.0,vote:12
+fixed:vote,longmemeval_s,76,0.9211,vote:76
+fixed:vote,math,52,1.0,vote:52
+fixed:vote,mmlu_pro,35,0.9429,vote:35
+oracle,aime,41,1.0,fast:22 tools:8 deep:9 vote_tools:1 vote:1
+oracle,gsm8k,41,0.9756,fast:5 tools:2 deep:34
+oracle,ifeval_like,36,1.0,fast:24 tools:8 deep:3 deep_tools:1
+oracle,lcb,12,1.0,fast:8 tools:4
+oracle,longmemeval_s,76,0.9605,fast:40 tools:21 deep:8 deep_tools:5 vote_tools:2
+oracle,math,52,1.0,fast:7 tools:3 deep:41 deep_tools:1
+oracle,mmlu_pro,35,0.9714,fast:5 tools:4 deep:26

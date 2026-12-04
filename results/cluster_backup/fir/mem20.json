@@ -1,0 +1,2496 @@
+[
+ {
+  "id": "lme-852ce960",
+  "type": "knowledge-update",
+  "date": "2023/12/18 (Mon) 04:17",
+  "question": "What was the amount I was pre-approved for when I got my mortgage from Wells Fargo?",
+  "gold": "$400,000",
+  "answer": "The memory does not contain information about a mortgage pre-approval amount from Wells Fargo.",
+  "reply": "Looking at the provided memory, there is no mention of a mortgage, Wells Fargo, or any pre-approval amount.\n\nThe memory contains information about:\n- Settings and payment information management (M1)\n- Power banks and their prices (M2, M13, M18, M27, M29, M34, M39, M40, M43)\n- Zip code (M3)\n- Japan trip booking (M4)\n- TV purchase (M5, M28, M37)\n- West Elm price match and sale (M6, M36)\n- Stanford club membership (M7)\n- Car service and brake pads (M8, M12)\n- Insurance provider (M9)\n- Car cover (M10, M26)\n- Flight comparisons (M11, M15)\n- Storage unit rental (M16, M19)\n- GDPR and privacy laws (M20, M23, M24, M30, M31, M33, M35, M38, M45, M47, M50)\n- Fresh Earth Rewards system (M14, M21, M42, M44)\n- Soundbars (M17, M22, M32, M41)\n- Laptop purchase (M25)\n- Bike rack plans (M46)\n- Website blockers (M48)\n- First Crusade (M49)\n\nNone of these facts contain information about a mortgage pre-approval amount from Wells Fargo.\n\n```json\n{\"final_answer\": \"The memory does not contain information about a mortgage pre-approval amount from Wells Fargo.\", \"confidence\": 1.0, \"sources\": [], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 3,
+    "id": "f:744",
+    "fact": "user | zip code | 78749",
+    "date": "2023/11/30 (Thu) 00:36",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm in the 78749 zip code."
+   },
+   {
+    "rank": 9,
+    "id": "f:746",
+    "fact": "user | insurance provider | Liberty Mutual",
+    "date": "2023/11/30 (Thu) 00:36",
+    "evidence": true,
+    "outdated": false,
+    "span": "I also need to schedule a home insurance policy with Liberty Mutual."
+   },
+   {
+    "rank": 16,
+    "id": "f:748",
+    "fact": "user | rented storage unit on | March 1st",
+    "date": "2023/11/30 (Thu) 00:36",
+    "evidence": true,
+    "outdated": false,
+    "span": "I rented a storage unit from a company on March 1st to store my belongings while I'm in the process of closing on the house."
+   },
+   {
+    "rank": 19,
+    "id": "f:747",
+    "fact": "user | rented storage unit from | storage unit company",
+    "date": "2023/11/30 (Thu) 00:36",
+    "evidence": true,
+    "outdated": false,
+    "span": "I rented a storage unit from a company on March 1st to store my belongings while I'm in the process of closing on the house."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 11711,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/09/05 (Tue) 13:32 | settings | allows user to mana"
+ },
+ {
+  "id": "lme-dd2973ad",
+  "type": "multi-session",
+  "date": "2023/05/30 (Tue) 21:28",
+  "question": "What time did I go to bed on the day before I had a doctor's appointment?",
+  "gold": "2 AM",
+  "answer": "The memory does not hold the information the question asks for.",
+  "reply": "The memory does not hold the information about what time you went to bed on the day before your doctor's appointment.\n\n```json\n{\"final_answer\": \"The memory does not hold the information the question asks for.\", \"confidence\": 1.0, \"sources\": [], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:405",
+    "fact": "doctor's appointment | date | last Thursday",
+    "date": "2023/05/24 (Wed) 08:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I had a doctor's appointment at 10 AM last Thursday, and that's when I got the results."
+   },
+   {
+    "rank": 2,
+    "id": "f:404",
+    "fact": "doctor's appointment | time | 10 AM",
+    "date": "2023/05/24 (Wed) 08:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I had a doctor's appointment at 10 AM last Thursday, and that's when I got the results."
+   },
+   {
+    "rank": 3,
+    "id": "f:403",
+    "fact": "user | had event | doctor's appointment",
+    "date": "2023/05/24 (Wed) 08:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I had a doctor's appointment at 10 AM last Thursday, and that's when I got the results."
+   },
+   {
+    "rank": 18,
+    "id": "f:411",
+    "fact": "user | did activity | making a meal plan for the week",
+    "date": "2023/05/24 (Wed) 08:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "I was pretty exhausted after my doctor's appointment, so I spent the rest of the day researching healthy recipes and making a meal plan for the week."
+   },
+   {
+    "rank": 32,
+    "id": "f:412",
+    "fact": "user | has commitment | meetings at work",
+    "date": "2023/05/24 (Wed) 08:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "I have a few meetings scheduled at work, and I need to finish a report that's due by the end of the week."
+   },
+   {
+    "rank": 33,
+    "id": "f:415",
+    "fact": "user | wants to do | make a grocery list",
+    "date": "2023/05/24 (Wed) 08:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "I also want to make a grocery list and do some online shopping for the healthy ingredients I need for my new meal plan."
+   },
+   {
+    "rank": 48,
+    "id": "f:402",
+    "fact": "user | has health condition | high cholesterol",
+    "date": "2023/05/24 (Wed) 08:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "I just got my blood test results back and my cholesterol levels are a bit high, so I want to make some changes to my diet."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9651,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/24 (Wed) 08:18 | doctor's appointment | date | "
+ },
+ {
+  "id": "lme-c4f10528",
+  "type": "single-session-assistant",
+  "date": "2023/05/30 (Tue) 23:00",
+  "question": "I'm planning to visit Bandung again and I was wondering if you could remind me of the name of that restaurant in Cihampelas Walk that serves a great Nasi Goreng?",
+  "gold": "Miss Bee Providore",
+  "answer": "The memory does not contain information about a restaurant in Cihampelas Walk that serves Nasi Goreng.",
+  "reply": "```json\n{\"final_answer\": \"The memory does not contain information about a restaurant in Cihampelas Walk that serves Nasi Goreng.\", \"confidence\": 1.0, \"sources\": [], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:441",
+    "fact": "Fried Chicken Burger | features | crispy bacon",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Fried Chicken Burger: This signature burger features a juicy chicken patty, crispy bacon, lettuce, tomato, and a special aioli sauce."
+   },
+   {
+    "rank": 2,
+    "id": "f:443",
+    "fact": "Fried Chicken Burger | features | tomato",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Fried Chicken Burger: This signature burger features a juicy chicken patty, crispy bacon, lettuce, tomato, and a special aioli sauce."
+   },
+   {
+    "rank": 3,
+    "id": "f:442",
+    "fact": "Fried Chicken Burger | features | lettuce",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Fried Chicken Burger: This signature burger features a juicy chicken patty, crispy bacon, lettuce, tomato, and a special aioli sauce."
+   },
+   {
+    "rank": 4,
+    "id": "f:444",
+    "fact": "Fried Chicken Burger | features | special aioli sauce",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Fried Chicken Burger: This signature burger features a juicy chicken patty, crispy bacon, lettuce, tomato, and a special aioli sauce."
+   },
+   {
+    "rank": 5,
+    "id": "f:440",
+    "fact": "Fried Chicken Burger | features | juicy chicken patty",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Fried Chicken Burger: This signature burger features a juicy chicken patty, crispy bacon, lettuce, tomato, and a special aioli sauce."
+   },
+   {
+    "rank": 6,
+    "id": "f:445",
+    "fact": "Fried Chicken Burger | served with | fries",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Fried Chicken Burger: This signature burger features a juicy chicken patty, crispy bacon, lettuce, tomato, and a special aioli sauce. It's served with a side of fries."
+   },
+   {
+    "rank": 7,
+    "id": "f:451",
+    "fact": "Bandung | located near | Kawah Putih",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Visit a volcano: Bandung is located near several active and dormant volcanoes, including Tangkuban Perahu and Kawah Putih."
+   },
+   {
+    "rank": 8,
+    "id": "f:454",
+    "fact": "Bandung | has | Puncak Tea Garden",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Explore the tea plantations: Bandung is also known for its tea plantations, such as the Malabar Tea Plantation and the Puncak Tea Garden."
+   },
+   {
+    "rank": 9,
+    "id": "f:426",
+    "fact": "Dago Street | is located in | Bandung",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Dago Street: This street is home to many boutiques, art galleries, and cafes, making it a popular spot for young and trendy shoppers."
+   },
+   {
+    "rank": 10,
+    "id": "f:423",
+    "fact": "Braga Street | is located in | Bandung",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Braga Street: This historic street is lined with old colonial buildings that have been turned into trendy cafes, restaurants, and boutique shops."
+   },
+   {
+    "rank": 11,
+    "id": "f:452",
+    "fact": "Bandung | known for | tea plantations",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Explore the tea plantations: Bandung is also known for its tea plantations, such as the Malabar Tea Plantation and the Puncak Tea Garden."
+   },
+   {
+    "rank": 12,
+    "id": "f:421",
+    "fact": "Bandung | known for | factory outlets",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Bandung is well known for being a factory outlet (FO) paradise."
+   },
+   {
+    "rank": 19,
+    "id": "f:466",
+    "fact": "Lawangwangi Creative Space | located in | Bandung",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Lawangwangi Creative Space: This tea house is located on a hilltop with beautiful views of Bandung city."
+   },
+   {
+    "rank": 20,
+    "id": "f:469",
+    "fact": "Original Dutch Tea House | located in | Bandung",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Original Dutch Tea House: This tea house is located in the heart of Bandung and features a colonial-style interior."
+   },
+   {
+    "rank": 30,
+    "id": "f:465",
+    "fact": "Lawangwangi Creative Space | is | tea house",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Lawangwangi Creative Space: This tea house is located on a hilltop with beautiful views of Bandung city."
+   },
+   {
+    "rank": 31,
+    "id": "f:470",
+    "fact": "Original Dutch Tea House | features | colonial-style interior",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Original Dutch Tea House: This tea house is located in the heart of Bandung and features a colonial-style interior."
+   },
+   {
+    "rank": 32,
+    "id": "f:468",
+    "fact": "Original Dutch Tea House | is | tea house",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Original Dutch Tea House: This tea house is located in the heart of Bandung and features a colonial-style interior."
+   },
+   {
+    "rank": 33,
+    "id": "f:467",
+    "fact": "Calista Tea House | is | tea house",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Calista Tea House: This elegant tea house features a cozy atmosphere and serves a wide variety of teas, as well as Indonesian and Western dishes."
+   },
+   {
+    "rank": 34,
+    "id": "f:463",
+    "fact": "Kampung Daun | is | tea house",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Kampung Daun: This is a popular and picturesque tea house that features traditional Sundanese architecture and beautiful gardens."
+   },
+   {
+    "rank": 35,
+    "id": "f:464",
+    "fact": "Kampung Daun | features | traditional Sundanese architecture",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Kampung Daun: This is a popular and picturesque tea house that features traditional Sundanese architecture and beautiful gardens."
+   },
+   {
+    "rank": 36,
+    "id": "f:425",
+    "fact": "Cihampelas Walk | famous for | denim street",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Cihampelas Walk: Also known as Ciwalk, this shopping center is famous for its denim street, where you can find a wide range of denim products, from jeans to jackets."
+   },
+   {
+    "rank": 37,
+    "id": "f:424",
+    "fact": "Cihampelas Walk | also known as | Ciwalk",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Cihampelas Walk: Also known as Ciwalk, this shopping center is famous for its denim street, where you can find a wide range of denim products, from jeans to jackets."
+   },
+   {
+    "rank": 39,
+    "id": "f:439",
+    "fact": "Yoghurt Granola Bowl | made with | yogurt",
+    "date": "2023/05/30 (Tue) 12:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "Yoghurt Granola Bowl: This is a great option if you're looking for something healthy and refreshing. It's made with homemade granola, fresh fruit, and yogurt."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 11707,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/30 (Tue) 12:09 | Fried Chicken Burger | feature"
+ },
+ {
+  "id": "lme-8a2466db",
+  "type": "single-session-preference",
+  "date": "2023/05/30 (Tue) 22:03",
+  "question": "Can you recommend some resources where I can learn more about video editing?",
+  "gold": "The user would prefer responses that suggest resources specifically tailored to Adobe Premiere Pro, especially those that delve into its advanced settings. They might not prefer general video editing resources or resources related to other video editing software.",
+  "answer": "Adobe Premiere Pro",
+  "reply": "```json\n{\"final_answer\": \"Adobe Premiere Pro\", \"confidence\": 1.0, \"sources\": [\"M1\", \"M5\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:210",
+    "fact": "Adobe Premiere Pro | is a | video editing software",
+    "date": "2023/05/21 (Sun) 14:21",
+    "evidence": true,
+    "outdated": false,
+    "span": "Adobe Premiere Pro is a powerful video editing software with a vast array of advanced settings that can help you take your editing skills to the next level."
+   },
+   {
+    "rank": 2,
+    "id": "f:211",
+    "fact": "Timeline Panel | is part of | Adobe Premiere Pro",
+    "date": "2023/05/21 (Sun) 14:21",
+    "evidence": true,
+    "outdated": false,
+    "span": "The Timeline Panel is the heart of Premiere Pro."
+   },
+   {
+    "rank": 4,
+    "id": "f:258",
+    "fact": "Color grading | involves | referencing footage regularly",
+    "date": "2023/05/21 (Sun) 14:21",
+    "evidence": true,
+    "outdated": false,
+    "span": ""
+   },
+   {
+    "rank": 5,
+    "id": "f:209",
+    "fact": "Adobe Premiere Pro | is used by | user",
+    "date": "2023/05/21 (Sun) 14:21",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm trying to learn more about some advanced settings for video editing with Adobe Premiere Pro, which I enjoy to use."
+   },
+   {
+    "rank": 12,
+    "id": "f:212",
+    "fact": "Lumetri Color Panel | is part of | Adobe Premiere Pro",
+    "date": "2023/05/21 (Sun) 14:21",
+    "evidence": true,
+    "outdated": false,
+    "span": "The Lumetri Color Panel offers advanced color grading tools."
+   },
+   {
+    "rank": 13,
+    "id": "f:240",
+    "fact": "Creative panel | offers | presets",
+    "date": "2023/05/21 (Sun) 14:21",
+    "evidence": true,
+    "outdated": false,
+    "span": ""
+   },
+   {
+    "rank": 29,
+    "id": "f:246",
+    "fact": "Legacy Color Grading tools | provide | technical approach to color grading",
+    "date": "2023/05/21 (Sun) 14:21",
+    "evidence": true,
+    "outdated": false,
+    "span": ""
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 10133,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/21 (Sun) 14:21 | Adobe Premiere Pro | is a | vi"
+ },
+ {
+  "id": "lme-118b2229",
+  "type": "single-session-user",
+  "date": "2023/05/30 (Tue) 20:36",
+  "question": "How long is my daily commute to work?",
+  "gold": "45 minutes each way",
+  "answer": "The memory does not contain information about your daily commute time.",
+  "reply": "```json\n{\"final_answer\": \"The memory does not contain information about your daily commute time.\", \"confidence\": 1.0, \"sources\": [], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 8,
+    "id": "f:164",
+    "fact": "The Nightingale | audiobook runtime | 17 hours and 30 minutes",
+    "date": "2023/05/22 (Mon) 21:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "The audiobook has a runtime of approximately 17 hours and 30 minutes, so it's a significant but engaging listen."
+   },
+   {
+    "rank": 40,
+    "id": "f:179",
+    "fact": "Notion | shares to | Slack",
+    "date": "2023/05/22 (Mon) 21:18",
+    "evidence": true,
+    "outdated": false,
+    "span": "* **Notion**: You can share notes directly to Twitter, Slack, or Trello."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9980,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/27 (Sat) 15:42 | user | is moving to | Melbourn"
+ },
+ {
+  "id": "lme-370a8ff4",
+  "type": "temporal-reasoning",
+  "date": "2023/10/15 (Sun) 17:53",
+  "question": "How many weeks had passed since I recovered from the flu when I went on my 10th jog outdoors?",
+  "gold": "15",
+  "answer": "11 weeks",
+  "reply": "0 is 10 days.\nTotal from Mar 19 to Apr 10 is $12 + 10 = 22$ days.\nTotal days = $31 + 28 + 22 = 81$ days.\n\n$81 / 7 = 11$ weeks and 4 days.\n\nSo, 11 weeks had fully passed. If rounding to the nearest week, it would be 12 weeks. However, \"how many weeks had passed\" typically refers to the completed weeks.\n\nLet's look at the phrasing again. \"How many weeks had passed...\".\nIf I say \"3 weeks have passed\", it means 21 days.\nIf 81 days have passed, 11 weeks have passed (77 days), and 4 days into the 12th week.\n\nI will provide the approximate number of weeks. 11.5 weeks is precise. 11 weeks is the integer count of full weeks. Given the context of casual conversation, \"about 11 weeks\" or \"11 weeks\" is appropriate. Let's provide the most accurate concise phrase.\n\n11.5 weeks is a good representation. Or simply \"11 weeks\". Let's stick to the integer number of full weeks passed, or round to the nearest. 11.57 is closer to 12 than 11? No, 11.57 is closer to 12. But usually, \"weeks passed\" implies completed weeks.\n\nLet's check if there is a simpler interpretation.\nJan 19 to Apr 10.\nJan 19 -> Feb 19 (4 weeks approx, actually 31 days)\nFeb 19 -> Mar 19 (4 weeks approx, actually 28 days)\nMar 19 -> Apr 10 (3 weeks approx, actually 22 days)\n\nLet's just calculate the weeks directly.\nJan 19 to Apr 10 is 81 days.\n$81 / 7 = 11.57$.\n\nI will state \"11 weeks\" as the number of full weeks that had passed.\n\n```json\n{\"final_answer\": \"11 weeks\", \"confidence\": 0.9, \"sources\": [\"M1\", \"M2\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:602",
+    "fact": "user | completed activity | 10th jog outdoors",
+    "date": "2023/04/10 (Mon) 20:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "Oh, and by the way, I went on my 10th jog outdoors today, and it feels great to be back in shape after a harsh winter."
+   },
+   {
+    "rank": 2,
+    "id": "f:144",
+    "fact": "user | recovered from | flu",
+    "date": "2023/01/19 (Thu) 10:47",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm feeling much better now that I finally recovered from the flu today, and I was thinking about getting back into my exercise routine."
+   },
+   {
+    "rank": 10,
+    "id": "f:606",
+    "fact": "user | planned trip | Berkshires in Massachusetts",
+    "date": "2023/04/10 (Mon) 20:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm definitely going to plan a trip to the Berkshires in Massachusetts."
+   },
+   {
+    "rank": 13,
+    "id": "f:604",
+    "fact": "user | planned activity | road trip in the fall to see the foliage",
+    "date": "2023/04/10 (Mon) 20:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "Speaking of vacations, do you have any recommendations for scenic drives or road trips I could take in the fall to see the foliage?"
+   },
+   {
+    "rank": 17,
+    "id": "f:145",
+    "fact": "user | planning vacation to | family's beach house",
+    "date": "2023/01/19 (Thu) 10:47",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm planning a vacation to my family's beach house in July and I was wondering if you have any recommendations for fun beach activities or games that I can play with my cousins."
+   },
+   {
+    "rank": 27,
+    "id": "f:609",
+    "fact": "user | planned activity | check out the scenic coastal towns",
+    "date": "2023/04/10 (Mon) 20:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'll also make sure to drive the Mohawk Trail and check out the scenic coastal towns."
+   },
+   {
+    "rank": 30,
+    "id": "f:605",
+    "fact": "user | desired activity | drive along the Blue Ridge Parkway",
+    "date": "2023/04/10 (Mon) 20:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've always wanted to drive along the Blue Ridge Parkway, it looks so beautiful."
+   },
+   {
+    "rank": 42,
+    "id": "f:607",
+    "fact": "user | desired activity | visit the Clark Art Institute in Williamstown",
+    "date": "2023/04/10 (Mon) 20:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've always wanted to visit the Clark Art Institute in Williamstown, and the fall foliage will be a perfect backdrop."
+   },
+   {
+    "rank": 44,
+    "id": "f:603",
+    "fact": "user | planned activity | kayaking",
+    "date": "2023/04/10 (Mon) 20:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm planning to go kayaking on my vacation, so I'll definitely keep these tips in mind."
+   },
+   {
+    "rank": 46,
+    "id": "f:146",
+    "fact": "user | intends to play with | cousins",
+    "date": "2023/01/19 (Thu) 10:47",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm planning a vacation to my family's beach house in July and I was wondering if you have any recommendations for fun beach activities or games that I can play with my cousins."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 10201,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/04/10 (Mon) 20:58 | user | completed activity | 10"
+ },
+ {
+  "id": "lme-9ea5eabc",
+  "type": "knowledge-update",
+  "date": "2023/06/08 (Thu) 10:33",
+  "question": "Where did I go on my most recent family trip?",
+  "gold": "Paris",
+  "answer": "Hawaii",
+  "reply": "```json\n{\"final_answer\": \"Hawaii\", \"confidence\": 0.95, \"sources\": [\"M5\", \"M50\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 5,
+    "id": "f:248",
+    "fact": "user | visited place | Hawaii",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I was thinking about my recent family trip to Hawaii and how we had a great time snorkeling together."
+   },
+   {
+    "rank": 10,
+    "id": "f:252",
+    "fact": "user | planned activity | solo excursions",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think I will definitely try to plan some solo excursions on my next family trip."
+   },
+   {
+    "rank": 13,
+    "id": "f:256",
+    "fact": "user | planned activity | food tours",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think I'll definitely try to stay in social hostels and join some food tours or cooking classes."
+   },
+   {
+    "rank": 18,
+    "id": "f:254",
+    "fact": "user | planned activity | try new restaurants",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've been thinking about taking a few extra days after the family trip to explore on my own, maybe meet up with some friends who live in the area or try some new restaurants."
+   },
+   {
+    "rank": 22,
+    "id": "f:247",
+    "fact": "user | planned activity | food tour in Japan",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm actually thinking of trying out a food tour in Japan, I've heard the food is amazing and I love trying new flavors."
+   },
+   {
+    "rank": 32,
+    "id": "f:250",
+    "fact": "user | desired activity | explore Waikiki",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think what I would've done differently is set aside more time for myself to explore Waikiki and do some shopping, but it was hard to fit that in with our packed schedule."
+   },
+   {
+    "rank": 35,
+    "id": "f:251",
+    "fact": "user | desired activity | shopping",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think what I would've done differently is set aside more time for myself to explore Waikiki and do some shopping, but it was hard to fit that in with our packed schedule."
+   },
+   {
+    "rank": 36,
+    "id": "f:255",
+    "fact": "user | planned accommodation | social hostels",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think I'll definitely try to stay in social hostels and join some food tours or cooking classes."
+   },
+   {
+    "rank": 50,
+    "id": "f:249",
+    "fact": "user | activity performed | snorkeling",
+    "date": "2023/05/26 (Fri) 23:01",
+    "evidence": true,
+    "outdated": false,
+    "span": "I was thinking about my recent family trip to Hawaii and how we had a great time snorkeling together."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9473,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/21 (Sun) 05:39 | user | past trip type | solo t"
+ },
+ {
+  "id": "lme-e25c3b8d",
+  "type": "multi-session",
+  "date": "2023/05/30 (Tue) 15:02",
+  "question": "How much did I save on the designer handbag at TK Maxx?",
+  "gold": "$300",
+  "answer": "The memory does not hold the information the question asks for.",
+  "reply": "The memory does not hold the information about how much was saved on the designer handbag.",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:274",
+    "fact": "user | purchased item from | TK Maxx",
+    "date": "2023/05/24 (Wed) 01:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I've been really loving the handbag I got from TK Maxx, it's been my go-to bag lately."
+   },
+   {
+    "rank": 2,
+    "id": "f:277",
+    "fact": "user | purchased item type | designer handbag",
+    "date": "2023/05/24 (Wed) 01:58",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've had luck finding great deals at TK Maxx before, like that designer handbag I got for $200."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9273,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/24 (Wed) 01:58 | user | purchased item from | T"
+ },
+ {
+  "id": "lme-18dcd5a5",
+  "type": "single-session-assistant",
+  "date": "2023/05/30 (Tue) 23:50",
+  "question": "I'm going back to our previous chat about the Lost Temple of the Djinn one-shot. Can you remind me how many mummies the party will face in the temple?",
+  "gold": "4",
+  "answer": "The memory does not specify the number of mummies.",
+  "reply": "The memory doesn't specify the number of mummies.",
+  "evidence_facts": [
+   {
+    "rank": 4,
+    "id": "f:617",
+    "fact": "the temple | is filled with | undead warriors",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "The temple is filled with mummies, undead warriors, and constructs guarding its treasures."
+   },
+   {
+    "rank": 5,
+    "id": "f:618",
+    "fact": "the temple | is filled with | constructs",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "The temple is filled with mummies, undead warriors, and constructs guarding its treasures."
+   },
+   {
+    "rank": 6,
+    "id": "f:612",
+    "fact": "the temple | was lost to | the sands of time",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "But as time passed, Zoltar disappeared and the temple was lost to the sands of time."
+   },
+   {
+    "rank": 7,
+    "id": "f:616",
+    "fact": "the temple | is filled with | mummies",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "The temple is filled with mummies, undead warriors, and constructs guarding its treasures."
+   },
+   {
+    "rank": 8,
+    "id": "f:620",
+    "fact": "Mummies | has hit points | 45 (6d8 + 18)",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Hit Points: 45 (6d8 + 18)"
+   },
+   {
+    "rank": 9,
+    "id": "f:624",
+    "fact": "Mummies | is immune to condition | Charmed",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 10,
+    "id": "f:619",
+    "fact": "Mummies | has armor class | 11",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Armor Class: 11"
+   },
+   {
+    "rank": 11,
+    "id": "f:630",
+    "fact": "Mummies | has trait | Curse of the Pharaohs",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Curse of the Pharaohs. A creature that touches the mummy or hits it with a melee attack while within 5 ft. of it must succeed on a DC 15 Wisdom saving throw or be cursed."
+   },
+   {
+    "rank": 12,
+    "id": "f:621",
+    "fact": "Mummies | has speed | 20 ft.",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Speed: 20 ft."
+   },
+   {
+    "rank": 13,
+    "id": "f:631",
+    "fact": "Mummies | has trait | Mummy Rot",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Mummy Rot. A creature hit by a mummy's Slam attack must succeed on a DC 15 Constitution saving throw or be affected by the Mummy Rot disease."
+   },
+   {
+    "rank": 14,
+    "id": "f:625",
+    "fact": "Mummies | is immune to condition | Exhaustion",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 15,
+    "id": "f:622",
+    "fact": "Mummies | is immune to damage from | Poison",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Damage Immunity: Poison, Psychicical"
+   },
+   {
+    "rank": 16,
+    "id": "f:629",
+    "fact": "Mummies | is immune to condition | Poisoned",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 17,
+    "id": "f:623",
+    "fact": "Mummies | is immune to damage from | Psychicical",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Damage Immunity: Poison, Psychicical"
+   },
+   {
+    "rank": 18,
+    "id": "f:626",
+    "fact": "Mummies | is immune to condition | Frightened",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 19,
+    "id": "f:628",
+    "fact": "Mummies | is immune to condition | Petrified",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 20,
+    "id": "f:627",
+    "fact": "Mummies | is immune to condition | Paralyzed",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 21,
+    "id": "f:652",
+    "fact": "Skeletal Warriors | is immune to condition | Charmed",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 22,
+    "id": "f:637",
+    "fact": "Construct Guardians | is immune to condition | Charmed",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 23,
+    "id": "f:653",
+    "fact": "Skeletal Warriors | is immune to condition | Exhaustion",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 24,
+    "id": "f:655",
+    "fact": "Skeletal Warriors | is immune to condition | Paralyzed",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 25,
+    "id": "f:654",
+    "fact": "Skeletal Warriors | is immune to condition | Frightened",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 26,
+    "id": "f:657",
+    "fact": "Skeletal Warriors | is immune to condition | Poisoned",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 27,
+    "id": "f:656",
+    "fact": "Skeletal Warriors | is immune to condition | Petrified",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 28,
+    "id": "f:651",
+    "fact": "Skeletal Warriors | is immune to damage from | Psychicical",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Damage Immunity: Poison, Psychicical"
+   },
+   {
+    "rank": 29,
+    "id": "f:650",
+    "fact": "Skeletal Warriors | is immune to damage from | Poison",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Damage Immunity: Poison, Psychicical"
+   },
+   {
+    "rank": 30,
+    "id": "f:638",
+    "fact": "Construct Guardians | is immune to condition | Exhaustion",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 31,
+    "id": "f:641",
+    "fact": "Construct Guardians | is immune to condition | Petrified",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 32,
+    "id": "f:640",
+    "fact": "Construct Guardians | is immune to condition | Paralyzed",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 33,
+    "id": "f:636",
+    "fact": "Construct Guardians | is immune to damage from | Psychicical",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Damage Immunity: Poison, Psychicical"
+   },
+   {
+    "rank": 34,
+    "id": "f:635",
+    "fact": "Construct Guardians | is immune to damage from | Poison",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Damage Immunity: Poison, Psychicical"
+   },
+   {
+    "rank": 35,
+    "id": "f:642",
+    "fact": "Construct Guardians | is immune to condition | Poisoned",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 36,
+    "id": "f:639",
+    "fact": "Construct Guardians | is immune to condition | Frightened",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Condition Immunity: Charmed, Exhaustion, Frightened, Paralyzed, Petrified, Poisoned"
+   },
+   {
+    "rank": 37,
+    "id": "f:658",
+    "fact": "Skeletal Warriors | has trait | Undead Fortitude",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Undead Fortitude. If damage reduces the skeleton to 0 hit points, it must make a Constitution saving throw with a DC of 5 + the damage taken, unless the damage is radiant or from a critical hit."
+   },
+   {
+    "rank": 38,
+    "id": "f:647",
+    "fact": "Skeletal Warriors | has armor class | 12",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Armor Class: 12"
+   },
+   {
+    "rank": 39,
+    "id": "f:648",
+    "fact": "Skeletal Warriors | has hit points | 22 (5d8)",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Hit Points: 22 (5d8)"
+   },
+   {
+    "rank": 40,
+    "id": "f:649",
+    "fact": "Skeletal Warriors | has speed | 30 ft.",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Speed: 30 ft."
+   },
+   {
+    "rank": 41,
+    "id": "f:634",
+    "fact": "Construct Guardians | has speed | 30 ft.",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Speed: 30 ft."
+   },
+   {
+    "rank": 42,
+    "id": "f:643",
+    "fact": "Construct Guardians | has trait | Immutable Form",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Immutable Form. The construct is immune to any spell or effect that would alter its form."
+   },
+   {
+    "rank": 43,
+    "id": "f:646",
+    "fact": "Construct Guardians | has trait | Siege Monster",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Siege Monster. The construct deals double damage to objects and structures."
+   },
+   {
+    "rank": 44,
+    "id": "f:632",
+    "fact": "Construct Guardians | has armor class | 17 (natural armor)",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Armor Class: 17 (natural armor)"
+   },
+   {
+    "rank": 45,
+    "id": "f:645",
+    "fact": "Construct Guardians | has trait | Magic Weapons",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Magic Weapons. The construct's weapon attacks are magical."
+   },
+   {
+    "rank": 46,
+    "id": "f:633",
+    "fact": "Construct Guardians | has hit points | 110 (13d10 + 30)",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Hit Points: 110 (13d10 + 30)"
+   },
+   {
+    "rank": 47,
+    "id": "f:644",
+    "fact": "Construct Guardians | has trait | Magic Resistance",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "Magic Resistance. The construct has advantage on saving throws against spells and other magical effects."
+   },
+   {
+    "rank": 50,
+    "id": "f:607",
+    "fact": "The Lost Temple of the Djinn | is for | level 8 PCs",
+    "date": "2023/05/29 (Mon) 22:33",
+    "evidence": true,
+    "outdated": false,
+    "span": "create a D&D one shot for level 8 PCs."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 8458,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/20 (Sat) 04:52 | ancient Egyptians | depicted n"
+ },
+ {
+  "id": "lme-0a34ad58",
+  "type": "single-session-preference",
+  "date": "2023/05/30 (Tue) 22:40",
+  "question": "I\u2019m a bit anxious about getting around Tokyo. Do you have any helpful tips?",
+  "gold": "The user would prefer responses that utilize their existing resources, such as their Suica card and TripIt app, to provide personalized tips for navigating Tokyo's public transportation. They might not prefer general tips or recommendations that do not take into account their prior preparations.",
+  "answer": "The Park Hyatt Tokyo offers a Tour and Activity Desk to help plan and book activities, tours, and excursions.",
+  "reply": "```json\n{\"final_answer\": \"The Park Hyatt Tokyo offers a Tour and Activity Desk to help plan and book activities, tours, and excursions.\", \"confidence\": 0.9, \"sources\": [\"M37\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:249",
+    "fact": "Tokyu Hands | distance from park hyatt tokyo | 10-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Tokyu Hands:** A popular department store with a wide range of products, from daily essentials to unique souvenirs. (10-minute walk from Park Hyatt Tokyo)"
+   },
+   {
+    "rank": 2,
+    "id": "f:246",
+    "fact": "Harajuku | distance from park hyatt tokyo | 10-15 minutes by taxi or subway",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Harajuku:** A fashion-forward district known for its trendy boutiques, vintage shops, and unique souvenir stores. (10-15 minutes from Park Hyatt Tokyo by taxi or subway)"
+   },
+   {
+    "rank": 3,
+    "id": "f:229",
+    "fact": "Park Hyatt Tokyo | has amenity | Pool",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Pool:** An indoor pool on the 47th floor with stunning city views."
+   },
+   {
+    "rank": 4,
+    "id": "f:240",
+    "fact": "Park Hyatt Tokyo | has perk | Airport Shuttle",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Airport Shuttle:** The hotel offers a shuttle service to and from Narita and Haneda airports (fee applies)."
+   },
+   {
+    "rank": 5,
+    "id": "f:222",
+    "fact": "Seven Bank | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Seven Bank** (inside Shinjuku Station, 5-minute walk from Park Hyatt Tokyo): Seven Bank offers currency exchange services at their Shinjuku Station branch."
+   },
+   {
+    "rank": 6,
+    "id": "f:220",
+    "fact": "Travelex | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Travelex** (inside Shinjuku Station, 5-minute walk from Park Hyatt Tokyo): Travelex is a well-known currency exchange service with competitive rates."
+   },
+   {
+    "rank": 7,
+    "id": "f:224",
+    "fact": "Tokyo Shinjuku Post Office | distance from park hyatt tokyo | 10-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Tokyo Shinjuku Post Office** (10-minute walk from Park Hyatt Tokyo): The Tokyo Shinjuku Post Office offers currency exchange services, including some less common currencies."
+   },
+   {
+    "rank": 8,
+    "id": "f:213",
+    "fact": "Toriki | distance from park hyatt tokyo | 10-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Toriki** (10-minute walk): A yakitori (grilled chicken skewers) restaurant with a lively atmosphere and delicious, affordable options."
+   },
+   {
+    "rank": 9,
+    "id": "f:215",
+    "fact": "Ichiran Shinjuku | distance from park hyatt tokyo | 15-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Ichiran Shinjuku** (15-minute walk): A famous tonkotsu (pork bone) ramen chain with a unique, rich broth."
+   },
+   {
+    "rank": 10,
+    "id": "f:226",
+    "fact": "Park Hyatt Tokyo | star rating | 5-star",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "The Park Hyatt Tokyo! You're in for a treat. This 5-star hotel is a luxurious oasis in the heart of Tokyo, offering unparalleled comfort, style, and service."
+   },
+   {
+    "rank": 11,
+    "id": "f:241",
+    "fact": "Park Hyatt Tokyo | has perk | Luggage Storage",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Luggage Storage:** The hotel can store your luggage before check-in or after check-out, so you can explore Tokyo without worrying about your bags."
+   },
+   {
+    "rank": 12,
+    "id": "f:227",
+    "fact": "Park Hyatt Tokyo | has amenity | Fitness Center",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Fitness Center:** A state-of-the-art gym with cardio equipment, free weights, and strength-training machines."
+   },
+   {
+    "rank": 13,
+    "id": "f:243",
+    "fact": "Shinjuku Isetan | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Shinjuku Isetan:** A massive department store with a vast range of products, from fashion to electronics. (5-minute walk from Park Hyatt Tokyo)"
+   },
+   {
+    "rank": 14,
+    "id": "f:247",
+    "fact": "Omotesando | distance from park hyatt tokyo | 15-20 minutes by taxi or subway",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Omotesando:** A stylish shopping street lined with high-end boutiques, art galleries, and restaurants. (15-20 minutes from Park Hyatt Tokyo by taxi or subway)"
+   },
+   {
+    "rank": 15,
+    "id": "f:203",
+    "fact": "Yakiniku Jumbo Han no Daidokoro Bettei | distance from park hyatt tokyo | 10-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Yakiniku Jumbo Han no Daidokoro Bettei** (10-minute walk): A high-end yakiniku (Japanese BBQ) restaurant with premium meats and exceptional service."
+   },
+   {
+    "rank": 16,
+    "id": "f:232",
+    "fact": "Park Hyatt Tokyo | has bar | Peacock Alley",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Peacock Alley:** A stylish lounge serving cocktails and light bites."
+   },
+   {
+    "rank": 17,
+    "id": "f:245",
+    "fact": "Shinjuku Lumine | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Shinjuku Lumine:** A stylish shopping mall with a focus on fashion, accessories, and lifestyle goods. (5-minute walk from Park Hyatt Tokyo)"
+   },
+   {
+    "rank": 18,
+    "id": "f:251",
+    "fact": "Ikebukuro Parco | distance from park hyatt tokyo | 20-25 minutes by taxi or subway",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Ikebukuro Parco:** A trendy shopping mall with a focus on fashion, entertainment, and lifestyle goods. (20-25 minutes from Park Hyatt Tokyo by taxi or subway)"
+   },
+   {
+    "rank": 19,
+    "id": "f:228",
+    "fact": "Park Hyatt Tokyo | has amenity | Spa",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Spa:** The serene Spa at Park Hyatt Tokyo offers a range of treatments, including massages, facials, and body wraps."
+   },
+   {
+    "rank": 20,
+    "id": "f:248",
+    "fact": "Ginza | distance from park hyatt tokyo | 20-25 minutes by taxi or subway",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Ginza:** A luxurious shopping district famous for its high-end designer brands, jewelry stores, and upscale department stores. (20-25 minutes from Park Hyatt Tokyo by taxi or subway)"
+   },
+   {
+    "rank": 21,
+    "id": "f:250",
+    "fact": "Shinjuku Takashimaya | distance from park hyatt tokyo | 10-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Shinjuku Takashimaya:** A large department store with a variety of products, including fashion, beauty, and food. (10-minute walk from Park Hyatt Tokyo)"
+   },
+   {
+    "rank": 22,
+    "id": "f:235",
+    "fact": "Park Hyatt Tokyo | has service | Laundry and Dry Cleaning",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Laundry and Dry Cleaning:** Convenient laundry and dry cleaning services available."
+   },
+   {
+    "rank": 23,
+    "id": "f:225",
+    "fact": "Shinjuku Mitsui Building | distance from park hyatt tokyo | 10-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Shinjuku Mitsui Building** (10-minute walk from Park Hyatt Tokyo): The Shinjuku Mitsui Building has a currency exchange counter on the 1st floor, operated by Mitsubishi UFJ Trust and Banking Corpora"
+   },
+   {
+    "rank": 24,
+    "id": "f:209",
+    "fact": "Shunbou | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Shunbou** (5-minute walk): A contemporary French-Japanese fusion restaurant with a cozy atmosphere."
+   },
+   {
+    "rank": 25,
+    "id": "f:211",
+    "fact": "Tofuya Ukai | distance from park hyatt tokyo | 10-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Tofuya Ukai** (10-minute walk): A popular tofu restaurant with a wide variety of tofu dishes and a serene atmosphere."
+   },
+   {
+    "rank": 26,
+    "id": "f:244",
+    "fact": "Shinjuku Odakyu Shinjuku Mylord | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Shinjuku Odakyu Shinjuku Mylord:** A bustling shopping mall with a variety of stores, including fashion, beauty, and souvenir shops. (5-minute walk from Park Hyatt Tokyo)"
+   },
+   {
+    "rank": 27,
+    "id": "f:223",
+    "fact": "Lawson Bank | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Lawson Bank** (5-minute walk from Park Hyatt Tokyo): Lawson Bank is a convenience store chain that also offers currency exchange services."
+   },
+   {
+    "rank": 28,
+    "id": "f:238",
+    "fact": "Park Hyatt Tokyo | has service | Currency Exchange",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Currency Exchange:** The hotel offers currency exchange services for your convenience."
+   },
+   {
+    "rank": 29,
+    "id": "f:236",
+    "fact": "Park Hyatt Tokyo | has service | Business Center",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Business Center:** A fully equipped business center with computers, printers, and meeting rooms."
+   },
+   {
+    "rank": 30,
+    "id": "f:217",
+    "fact": "Tsukiji Fish Market | travel time from shinjuku | 30-40 minutes",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "The total travel time from Shinjuku to Tsukiji Fish Market is around 30-40 minutes."
+   },
+   {
+    "rank": 31,
+    "id": "f:234",
+    "fact": "Park Hyatt Tokyo | has service | 24-Hour Room Service",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**24-Hour Room Service:** Delicious meals and snacks delivered to your room at any time."
+   },
+   {
+    "rank": 32,
+    "id": "f:197",
+    "fact": "Nihonryori Ryugin | distance from park hyatt tokyo | 3-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Nihonryori Ryugin** (3-minute walk): A three-Michelin-starred restaurant serving innovative, modern Japanese cuisine using seasonal ingredients."
+   },
+   {
+    "rank": 33,
+    "id": "f:200",
+    "fact": "Sushi Saito | distance from park hyatt tokyo | 5-minute walk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Sushi Saito** (5-minute walk): A three-Michelin-starred sushi restaurant with a focus on traditional Edomae-style sushi."
+   },
+   {
+    "rank": 34,
+    "id": "f:242",
+    "fact": "Park Hyatt Tokyo | located in | Shinjuku",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "You're in luck because the Park Hyatt Tokyo is situated in the heart of Shinjuku, one of Tokyo's premier shopping districts."
+   },
+   {
+    "rank": 35,
+    "id": "f:239",
+    "fact": "Park Hyatt Tokyo | has perk | Free Wi-Fi",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Free Wi-Fi:** Stay connected with complimentary Wi-Fi throughout the hotel."
+   },
+   {
+    "rank": 36,
+    "id": "f:259",
+    "fact": "Tokyo Tower | design inspired by | Eiffel Tower",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Design:** The Tokyo Tower's design is inspired by the Eiffel Tower, but with a more modern and sleek twist."
+   },
+   {
+    "rank": 37,
+    "id": "f:237",
+    "fact": "Park Hyatt Tokyo | has service | Tour and Activity Desk",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Tour and Activity Desk:** The hotel's tour desk can help you plan and book activities, tours, and excursions in Tokyo."
+   },
+   {
+    "rank": 38,
+    "id": "f:233",
+    "fact": "Park Hyatt Tokyo | has bar | The Peak Bar",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**The Peak Bar:** A sophisticated bar on the 52nd floor with spectacular views of Tokyo."
+   },
+   {
+    "rank": 40,
+    "id": "f:231",
+    "fact": "Park Hyatt Tokyo | has restaurant | Girandole",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Girandole:** A French-Japanese fusion restaurant with a chic atmosphere."
+   },
+   {
+    "rank": 41,
+    "id": "f:219",
+    "fact": "Travelex | location | Shinjuku Station",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Travelex** (inside Shinjuku Station, 5-minute walk from Park Hyatt Tokyo): Travelex is a well-known currency exchange service with competitive rates."
+   },
+   {
+    "rank": 42,
+    "id": "f:230",
+    "fact": "Park Hyatt Tokyo | has restaurant | New York Grill",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**New York Grill:** A modern American grill with a focus on premium meats and seafood."
+   },
+   {
+    "rank": 43,
+    "id": "f:258",
+    "fact": "Tokyo Tower | height | 332.6 meters",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Height:** The tower stands at 332.6 meters (1,091 feet) tall, making it one of the tallest towers in the world."
+   },
+   {
+    "rank": 44,
+    "id": "f:207",
+    "fact": "Girandole | location | Park Hyatt Tokyo",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Girandole** (located within the Park Hyatt Tokyo): A modern French restaurant with a focus on seasonal ingredients and creative dishes."
+   },
+   {
+    "rank": 46,
+    "id": "f:218",
+    "fact": "Tsukiji Fish Market | travel cost from shinjuku | \u00a5420-450",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "The fare will be approximately \u00a5420-450 (around $4-5 USD), depending on the time of day and type of train."
+   },
+   {
+    "rank": 47,
+    "id": "f:205",
+    "fact": "New York Grill | location | Park Hyatt Tokyo",
+    "date": "2023/05/22 (Mon) 23:46",
+    "evidence": true,
+    "outdated": false,
+    "span": "**New York Grill** (located within the Park Hyatt Tokyo): Offers stunning views of Tokyo and serves classic American grill-style cuisine."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 11032,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/22 (Mon) 23:46 | Tokyu Hands | distance from pa"
+ },
+ {
+  "id": "lme-60d45044",
+  "type": "single-session-user",
+  "date": "2023/05/30 (Tue) 20:46",
+  "question": "What type of rice is my favorite?",
+  "gold": "Japanese short-grain rice",
+  "answer": "The memory does not hold the information the question asks for.",
+  "reply": "```json\n{\"final_answer\": \"The memory does not hold the information the question asks for.\", \"confidence\": 1.0, \"sources\": [], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 11,
+    "id": "f:489",
+    "fact": "onigiri | best consumed within | 3-5 days",
+    "date": "2023/05/27 (Sat) 00:47",
+    "evidence": true,
+    "outdated": false,
+    "span": "Onigiri are best consumed within 3-5 days of making them."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9961,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/23 (Tue) 07:46 | chicken breasts | marinated in"
+ },
+ {
+  "id": "lme-gpt4_e414231e",
+  "type": "temporal-reasoning",
+  "date": "2023/04/10 (Mon) 20:29",
+  "question": "How many days passed between the day I fixed my mountain bike and the day I decided to upgrade my road bike's pedals?",
+  "gold": "4 days. 5 days (including the last day) is also acceptable.",
+  "answer": "0 days",
+  "reply": "To determine the number of days passed, I need to identify the dates for the two specific events mentioned in the memory:\n\n1.  **Fixed mountain bike:** Memory [M1] and [M2] state, \"Oh, and by the way, I finally got around to fixing that flat tire on my mountain bike today...\" The session date for these memories is **2023/03/15**.\n2.  **Decided to upgrade road bike's pedals:** Memory [M5] states, \"I'm thinking of upgrading my road bike's pedals to clipless pedals.\" The session date for this memory is **2023/03/15**.\n\nBoth events occurred on the same day, March 15, 2023.\n\nCalculation:\nMarch 15, 2023 to March 15, 2023 is 0 days.\n\n```json\n{\"final_answer\": \"0 days\", \"confidence\": 1.0, \"sources\": [\"M1\", \"M5\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:51",
+    "fact": "user | cleaned component on | mountain bike",
+    "date": "2023/03/15 (Wed) 11:17",
+    "evidence": true,
+    "outdated": false,
+    "span": "Oh, and by the way, I finally got around to fixing that flat tire on my mountain bike today - replaced the inner tube, cleaned the chain, and it's been running smoothly."
+   },
+   {
+    "rank": 2,
+    "id": "f:50",
+    "fact": "user | replaced component on | mountain bike",
+    "date": "2023/03/15 (Wed) 11:17",
+    "evidence": true,
+    "outdated": false,
+    "span": "Oh, and by the way, I finally got around to fixing that flat tire on my mountain bike today - replaced the inner tube, cleaned the chain, and it's been running smoothly."
+   },
+   {
+    "rank": 3,
+    "id": "f:523",
+    "fact": "user | owns | road bike",
+    "date": "2023/03/19 (Sun) 16:29",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm thinking of scheduling a maintenance check for my road bike at the local bike shop, but I'm also considering upgrading my pedals to clipless pedals first."
+   },
+   {
+    "rank": 4,
+    "id": "f:53",
+    "fact": "user | intends to take for maintenance | road bike",
+    "date": "2023/03/15 (Wed) 11:17",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I've been meaning to take my road bike in for a maintenance check, the brakes have been feeling a bit spongy lately and I don't want to risk any accidents."
+   },
+   {
+    "rank": 5,
+    "id": "f:55",
+    "fact": "user | considers upgrading | road bike",
+    "date": "2023/03/15 (Wed) 11:17",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm thinking of upgrading my road bike's pedals to clipless pedals."
+   },
+   {
+    "rank": 6,
+    "id": "f:54",
+    "fact": "road bike | has issue with | spongy brakes",
+    "date": "2023/03/15 (Wed) 11:17",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I've been meaning to take my road bike in for a maintenance check, the brakes have been feeling a bit spongy lately and I don't want to risk any accidents."
+   },
+   {
+    "rank": 15,
+    "id": "f:47",
+    "fact": "user | planned activity | 60-mile bike ride",
+    "date": "2023/03/15 (Wed) 11:17",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm thinking of planning a longer bike ride this weekend, maybe around 60 miles or so."
+   },
+   {
+    "rank": 25,
+    "id": "f:532",
+    "fact": "user | wants mechanic to check | tire pressure",
+    "date": "2023/03/19 (Sun) 16:29",
+    "evidence": true,
+    "outdated": false,
+    "span": "Can I also ask the mechanic to check the tire pressure and make any necessary adjustments while they're at it?"
+   },
+   {
+    "rank": 42,
+    "id": "f:529",
+    "fact": "user | wants mechanic to check | brake pads for wear and contamination",
+    "date": "2023/03/19 (Sun) 16:29",
+    "evidence": true,
+    "outdated": false,
+    "span": "Can I also ask the mechanic to check the brake pads for wear and contamination while they're at it, and give me an estimate for replacing them if needed?"
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9989,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/03/15 (Wed) 11:17 | user | cleaned component on | "
+ },
+ {
+  "id": "lme-affe2881",
+  "type": "knowledge-update",
+  "date": "2023/06/07 (Wed) 02:42",
+  "question": "How many different species of birds have I seen in my local park?",
+  "gold": "32",
+  "answer": "The memory does not hold the information the question asks for.",
+  "reply": "The memory does not hold the information the question asks for.\n\n```json\n{\"final_answer\": \"The memory does not hold the information the question asks for.\", \"confidence\": 1.0, \"sources\": [], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 50,
+    "id": "f:345",
+    "fact": "Bald Eagles | perch in | tall trees",
+    "date": "2023/05/24 (Wed) 01:31",
+    "evidence": true,
+    "outdated": false,
+    "span": "Bald Eagles often perch in tall trees, especially near water, to scan for prey."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 8919,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/06/03 (Sat) 15:06 | Gatwick Airport | serves | Ams"
+ },
+ {
+  "id": "lme-gpt4_ab202e7f",
+  "type": "multi-session",
+  "date": "2023/05/30 (Tue) 22:20",
+  "question": "How many kitchen items did I replace or fix?",
+  "gold": "I replaced or fixed five items: the kitchen faucet, the kitchen mat, the toaster, the coffee maker, and the kitchen shelves.",
+  "answer": "4",
+  "reply": "To determine how many kitchen items the user replaced or fixed, I will review the memory facts:\n\n1.  **[M1]** (2023/05/20): \"fixed the **kitchen shelves**\" -> 1 item fixed.\n2.  **[M2]** (2023/05/21): \"replaced the worn-out **kitchen mat**\" -> 1 item replaced.\n3.  **[M4]** (2023/05/26): \"replaced it [old toaster] with a **toaster oven**\" -> 1 item replaced (the toaster).\n4.  **[M5]** (2023/05/28): \"replaced my old **kitchen faucet**\" -> 1 item replaced.\n\nOther items mentioned:\n-   [M24] Donated old coffee maker (not replaced or fixed, just donated).\n-   [M8] Got rid of old toaster (covered by M4 replacement).\n-   [M14] Started compost bin (new item, not a replacement/fix of an existing kitchen item in the same sense, and it's in the backyard).\n-   [M15] New cat litter scoop (not a kitchen item).\n\nCounting the specific kitchen items that were either fixed or replaced:\n1.  Kitchen shelves (fixed)\n2.  Kitchen mat (replaced)\n3.  Toaster (replaced with toaster oven)\n4.  Kitchen faucet (replaced)\n\nTotal count is 4.\n\n```json\n{\"final_answer\": \"4\", \"confidence\": 0.95, \"sources\": [\"M1\", \"M2\", \"M4\", \"M5\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:22",
+    "fact": "user | fixed | kitchen shelves",
+    "date": "2023/05/20 (Sat) 14:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I finally fixed the kitchen shelves last weekend, and it's amazing how much more spacious the kitchen feels now."
+   },
+   {
+    "rank": 2,
+    "id": "f:102",
+    "fact": "user | replaced | worn-out kitchen mat",
+    "date": "2023/05/21 (Sun) 23:43",
+    "evidence": true,
+    "outdated": false,
+    "span": "And by the way, I also replaced the worn-out kitchen mat in front of the sink with a new one from IKEA, it's got a nice grip and is easy to clean."
+   },
+   {
+    "rank": 3,
+    "id": "f:487",
+    "fact": "user | replaced with | toaster oven",
+    "date": "2023/05/30 (Tue) 03:52",
+    "evidence": true,
+    "outdated": false,
+    "span": "replacing it with a toaster oven that can do so much more."
+   },
+   {
+    "rank": 4,
+    "id": "f:272",
+    "fact": "user | replaced old appliance with | toaster oven",
+    "date": "2023/05/26 (Fri) 09:05",
+    "evidence": true,
+    "outdated": false,
+    "span": "I just got rid of the old toaster and replaced it with a toaster oven that can do so much more, and I'm excited to explore its capabilities."
+   },
+   {
+    "rank": 5,
+    "id": "f:323",
+    "fact": "user | replaced kitchen faucet with | Moen",
+    "date": "2023/05/28 (Sun) 18:53",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I just replaced my old kitchen faucet with a new Moen one last Sunday, the touchless sensor is so convenient!"
+   },
+   {
+    "rank": 6,
+    "id": "f:282",
+    "fact": "user | has organized | pantry",
+    "date": "2023/05/26 (Fri) 09:05",
+    "evidence": true,
+    "outdated": false,
+    "span": "My pantry is finally organized and I can see everything I have, no more expired cans hidden in the back."
+   },
+   {
+    "rank": 8,
+    "id": "f:486",
+    "fact": "user | got rid of | old toaster",
+    "date": "2023/05/30 (Tue) 03:52",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've been decluttering my kitchen countertops and got rid of my old toaster"
+   },
+   {
+    "rank": 9,
+    "id": "f:105",
+    "fact": "new kitchen mat | location | in front of the sink",
+    "date": "2023/05/21 (Sun) 23:43",
+    "evidence": true,
+    "outdated": false,
+    "span": "And by the way, I also replaced the worn-out kitchen mat in front of the sink with a new one from IKEA, it's got a nice grip and is easy to clean."
+   },
+   {
+    "rank": 10,
+    "id": "f:104",
+    "fact": "new kitchen mat | brand | IKEA",
+    "date": "2023/05/21 (Sun) 23:43",
+    "evidence": true,
+    "outdated": false,
+    "span": "And by the way, I also replaced the worn-out kitchen mat in front of the sink with a new one from IKEA, it's got a nice grip and is easy to clean."
+   },
+   {
+    "rank": 11,
+    "id": "f:25",
+    "fact": "user | has in fridge | broccoli, bell peppers, carrots, onions, and mushrooms",
+    "date": "2023/05/20 (Sat) 14:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "I have most of those in my fridge already."
+   },
+   {
+    "rank": 12,
+    "id": "f:98",
+    "fact": "kitchen mat | brand | IKEA",
+    "date": "2023/05/21 (Sun) 23:43",
+    "evidence": true,
+    "outdated": false,
+    "span": "my kitchen has been feeling so much more functional lately, especially with my new kitchen mat in front of the sink - it's from IKEA and has a nice grip and is easy to clean."
+   },
+   {
+    "rank": 13,
+    "id": "f:99",
+    "fact": "kitchen mat | location | in front of the sink",
+    "date": "2023/05/21 (Sun) 23:43",
+    "evidence": true,
+    "outdated": false,
+    "span": "my kitchen has been feeling so much more functional lately, especially with my new kitchen mat in front of the sink - it's from IKEA and has a nice grip and is easy to clean."
+   },
+   {
+    "rank": 14,
+    "id": "f:324",
+    "fact": "user | started | compost bin",
+    "date": "2023/05/28 (Sun) 18:53",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've also started a compost bin in the backyard, it's been helping a lot."
+   },
+   {
+    "rank": 16,
+    "id": "f:277",
+    "fact": "user | is trying to reduce | food waste",
+    "date": "2023/05/26 (Fri) 09:05",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've been trying to reduce food waste by using up all the produce I buy, and I think this recipe will help me use up some of the kale I have in my fridge."
+   },
+   {
+    "rank": 17,
+    "id": "f:283",
+    "fact": "user | is experimenting with | different seasonings and spices",
+    "date": "2023/05/26 (Fri) 09:05",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've been experimenting with different seasonings and spices to add more flavor to my dishes."
+   },
+   {
+    "rank": 24,
+    "id": "f:481",
+    "fact": "user | donated | old coffee maker",
+    "date": "2023/05/30 (Tue) 03:52",
+    "evidence": true,
+    "outdated": false,
+    "span": "I donated my old coffee maker to Goodwill"
+   },
+   {
+    "rank": 31,
+    "id": "f:26",
+    "fact": "user | plans to add | garlic and ginger",
+    "date": "2023/05/20 (Sat) 14:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think I'll try to add some garlic and ginger to my stir-fry for extra flavor."
+   },
+   {
+    "rank": 32,
+    "id": "f:29",
+    "fact": "user | plans to make | steamed dumplings",
+    "date": "2023/05/20 (Sat) 14:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think I'll also make some steamed dumplings to go along with my stir-fry."
+   },
+   {
+    "rank": 34,
+    "id": "f:27",
+    "fact": "user | currently uses | soy sauce and hoisin sauce",
+    "date": "2023/05/20 (Sat) 14:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've been using soy sauce and hoisin sauce, but I'd like to try something new."
+   },
+   {
+    "rank": 42,
+    "id": "f:483",
+    "fact": "user | made | homemade granola",
+    "date": "2023/05/30 (Tue) 03:52",
+    "evidence": true,
+    "outdated": false,
+    "span": "I made a big batch of homemade granola last week that turned out amazing."
+   },
+   {
+    "rank": 45,
+    "id": "f:24",
+    "fact": "user | plans to use | classic combination with broccoli, bell peppers, carrots, onions, and mushrooms",
+    "date": "2023/05/20 (Sat) 14:09",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think I'll try the classic combination with broccoli, bell peppers, carrots, onions, and mushrooms."
+   },
+   {
+    "rank": 50,
+    "id": "f:278",
+    "fact": "user | is saving money by | buying in bulk",
+    "date": "2023/05/26 (Fri) 09:05",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've also been saving money by buying in bulk and freezing items like beans, rice, and pasta."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9808,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/20 (Sat) 14:09 | user | fixed | kitchen shelves"
+ },
+ {
+  "id": "lme-41275add",
+  "type": "single-session-assistant",
+  "date": "2023/05/30 (Tue) 14:25",
+  "question": "I wanted to follow up on our previous conversation about YouTube videos for workplace posture. Can you remind me of the Mayo Clinic video you recommended?",
+  "gold": "The video is 'How to Sit Properly at a Desk to Avoid Back Pain' and the link is https://www.youtube.com/watch?v=UfOvNlX9Hh0.",
+  "answer": "\"How to Sit Properly at a Desk to Avoid Back Pain\" by the Mayo Clinic",
+  "reply": "```json\n{\"final_answer\": \"\\\"How to Sit Properly at a Desk to Avoid Back Pain\\\" by the Mayo Clinic\", \"confidence\": 1.0, \"sources\": [\"M25\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 25,
+    "id": "f:519",
+    "fact": "How to Sit Properly at a Desk to Avoid Back Pain | creator | Mayo Clinic",
+    "date": "2023/05/23 (Tue) 18:17",
+    "evidence": true,
+    "outdated": false,
+    "span": "1. \"How to Sit Properly at a Desk to Avoid Back Pain\" by the Mayo Clinic: <https://www.youtube.com/watch?v=UfOvNlX9Hh0>"
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 12501,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/21 (Sun) 19:28 | Acrylic Paint | is | highly ad"
+ },
+ {
+  "id": "lme-fca70973",
+  "type": "single-session-preference",
+  "date": "2023/08/15 (Tue) 23:59",
+  "question": "I am planning another theme park weekend; do you have any suggestions?",
+  "gold": "The user would prefer theme park suggestions that cater to their interest in both thrill rides and special events, utilizing their previous experiences at Disneyland, Knott's Berry Farm, Six Flags Magic Mountain, and Universal Studios Hollywood as a reference point. They would also appreciate recommendations that highlight unique food experiences and nighttime shows. The user might not prefer suggestions that focus solely on one aspect of theme parks, such as only thrill rides or only family-friendly attractions, and may not be interested in parks that lack special events or unique dining options.",
+  "answer": "Six Flags Magic Mountain",
+  "reply": "```json\n{\"final_answer\": \"Six Flags Magic Mountain\", \"confidence\": 0.9, \"sources\": [\"M8\", \"M15\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 8,
+    "id": "f:979",
+    "fact": "Holiday in the Park | location | Six Flags Magic Mountain",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "Beginning in late November, the park will feature holiday lights, festive entertainment, and special seasonal attractions."
+   },
+   {
+    "rank": 12,
+    "id": "f:980",
+    "fact": "Holiday in the Park | start date | late November",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "Beginning in late November, the park will feature holiday lights, festive entertainment, and special seasonal attractions."
+   },
+   {
+    "rank": 14,
+    "id": "f:1010",
+    "fact": "The Full Throttle Sports Bar's Halloween Menu | location | Six Flags Magic Mountain - Fright Fest",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "2. **The Full Throttle Sports Bar's Halloween Menu**: This sports bar offers a special Halloween menu, featuring items like \"Zombie Brain Cupcakes\" and \"Witch's Brew\" (a signature cocktail)."
+   },
+   {
+    "rank": 15,
+    "id": "f:976",
+    "fact": "Fright Fest | location | Six Flags Magic Mountain",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "Six Flags Magic Mountain\u2019s annual Halloween event includes haunted mazes, scare zones, and themed rides from late September to early November."
+   },
+   {
+    "rank": 16,
+    "id": "f:1000",
+    "fact": "Skeleton Keys Lime Bars | served at | Six Flags Magic Mountain - Fright Fest",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "3. **Skeleton Keys Lime Bars**: Tart and tangy lime bars with a shortbread crust, topped with a sprinkle of edible gold dust."
+   },
+   {
+    "rank": 17,
+    "id": "f:978",
+    "fact": "Fright Fest | end date | early November",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "Six Flags Magic Mountain\u2019s annual Halloween event includes haunted mazes, scare zones, and themed rides from late September to early November."
+   },
+   {
+    "rank": 19,
+    "id": "f:977",
+    "fact": "Fright Fest | start date | late September",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "Six Flags Magic Mountain\u2019s annual Halloween event includes haunted mazes, scare zones, and themed rides from late September to early November."
+   },
+   {
+    "rank": 20,
+    "id": "f:988",
+    "fact": "Bat Wing Chicken Tenders | served at | Disneyland Resort - Halloween Time",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "3. **Bat Wing Chicken Tenders**: Tender and juicy chicken strips shaped like bat wings, served with a side of \"blood\" sauce (spicy BBQ sauce)."
+   },
+   {
+    "rank": 21,
+    "id": "f:986",
+    "fact": "Pumpkin Beignets | served at | Disneyland Resort - Halloween Time",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "1. **Pumpkin Beignets**: A seasonal twist on the classic beignet, these are drizzled with orange glaze and topped with pumpkin spice."
+   },
+   {
+    "rank": 22,
+    "id": "f:968",
+    "fact": "Halloween Time | location | Disneyland",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "Starting in mid-September, Disneyland transforms with festive decorations, themed food, and special entertainment."
+   },
+   {
+    "rank": 23,
+    "id": "f:970",
+    "fact": "Holiday Season | location | Disneyland",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "From early November, the park will begin its holiday festivities with themed decorations, seasonal food, and unique shows."
+   },
+   {
+    "rank": 25,
+    "id": "f:1009",
+    "fact": "The Fright Fest Feast | location | Six Flags Magic Mountain - Fright Fest",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "1. **The Fright Fest Feast**: A special dining experience featuring a buffet-style meal, including dishes like \"Mummy Hot Dogs\" and \"Skeleton Keys Lime Bars.\""
+   },
+   {
+    "rank": 26,
+    "id": "f:1024",
+    "fact": "Behind-the-Scenes Tour | schedule | early evening hours",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "1. **Tour Schedule:** The Behind-the-Scenes Tour is typically scheduled to take place during the early evening hours, before the event opens to the general public."
+   },
+   {
+    "rank": 28,
+    "id": "f:998",
+    "fact": "Zombie Brain Cupcakes | served at | Six Flags Magic Mountain - Fright Fest",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "1. **Zombie Brain Cupcakes**: Rich chocolate cupcakes filled with raspberry jelly \"brain\" centers, topped with cream cheese frosting and edible sugar decorations."
+   },
+   {
+    "rank": 34,
+    "id": "f:1001",
+    "fact": "Witch's Brew | served at | Six Flags Magic Mountain - Fright Fest",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "4. **Witch's Brew**: A sweet and fruity drink with a hint of lemon-lime, served in a souvenir cup with a glow stick."
+   },
+   {
+    "rank": 37,
+    "id": "f:1025",
+    "fact": "Behind-the-Scenes Tour | duration | approximately 1 hour",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "4. **Duration:** The tour lasts approximately 1 hour, giving you a comprehensive look at the behind-the-scenes areas and processes."
+   },
+   {
+    "rank": 41,
+    "id": "f:1027",
+    "fact": "Universal Studios Hollywood VIP Experience's Gourmet Buffet and Behind-the-Scenes Tour package | booking method | phone",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "You can book the Universal Studios Hollywood VIP Experience's Gourmet Buffet and Behind-the-Scenes Tour package online or by calling the Universal Studios Hollywood VIP Experience team directly."
+   },
+   {
+    "rank": 42,
+    "id": "f:989",
+    "fact": "Candy Corn Funnel Cake | served at | Disneyland Resort - Halloween Time",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "4. **Candy Corn Funnel Cake**: A sweet and crispy funnel cake topped with candy corn, powdered sugar, and a dollop of whipped cream."
+   },
+   {
+    "rank": 43,
+    "id": "f:983",
+    "fact": "Halloween Horror Nights | end date | early November",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "This event runs from mid-September to early November with elaborate haunted houses, scare zones, and thrilling rides."
+   },
+   {
+    "rank": 47,
+    "id": "f:969",
+    "fact": "Halloween Time | start date | mid-September",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "Starting in mid-September, Disneyland transforms with festive decorations, themed food, and special entertainment."
+   },
+   {
+    "rank": 48,
+    "id": "f:1004",
+    "fact": "Disney's Paradise Pier Hotel's Halloween Character Dining | location | Disneyland Resort - Halloween Time",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "3. **Disney's Paradise Pier Hotel's Halloween Character Dining**: Meet Disney characters in their Halloween costumes while enjoying a buffet-style meal at the Paradise Pier Hotel's PCH Grill."
+   },
+   {
+    "rank": 49,
+    "id": "f:1020",
+    "fact": "Behind-the-Scenes Tour | includes | Maze Design and Construction",
+    "date": "2023/08/15 (Tue) 23:49",
+    "evidence": true,
+    "outdated": false,
+    "span": "2. **Maze Design and Construction:** Get a glimpse into the design and construction process of the event's iconic mazes."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 11053,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/08/15 (Tue) 19:40 | user | planned destination | Y"
+ },
+ {
+  "id": "lme-58ef2f1c",
+  "type": "single-session-user",
+  "date": "2023/04/02 (Sun) 23:49",
+  "question": "When did I volunteer at the local animal shelter's fundraising dinner?",
+  "gold": "February 14th",
+  "answer": "February",
+  "reply": "```json\n{\"final_answer\": \"February\", \"confidence\": 0.95, \"sources\": [\"M13\"], \"tool_calls\": []}\n```",
+  "evidence_facts": [
+   {
+    "rank": 2,
+    "id": "f:925",
+    "fact": "user | is interested in | animal welfare",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm most passionate about animal welfare and children's health, so anything related to those causes would be great."
+   },
+   {
+    "rank": 4,
+    "id": "f:933",
+    "fact": "To the Rescue! | is hosted by | The Humane Society of the United States",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "The Humane Society of the United States' \"To the Rescue!\" (November): A benefit gala featuring a silent auction, dinner, and program highlighting animal rescue efforts."
+   },
+   {
+    "rank": 8,
+    "id": "f:934",
+    "fact": "To the Rescue! | occurs in | November",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "The Humane Society of the United States' \"To the Rescue!\" (November): A benefit gala featuring a silent auction, dinner, and program highlighting animal rescue efforts."
+   },
+   {
+    "rank": 11,
+    "id": "f:952",
+    "fact": "Strut Your Mutt | partnered with | The Humane Society of the United States",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "Best Friends Animal Society has partnered with several local animal welfare organizations, including:\n\n* The Humane Society of the United States"
+   },
+   {
+    "rank": 13,
+    "id": "f:927",
+    "fact": "user | volunteered at | Love is in the Air",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm open to attending different types of events, but I did really enjoy the \"Love is in the Air\" fundraising dinner I volunteered at back in February - it was a great way to meet new people."
+   },
+   {
+    "rank": 21,
+    "id": "f:940",
+    "fact": "Love to the Rescue Gala | occurs in | November",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "Shriners Hospitals for Children's \"Love to the Rescue\" Gala (November): A benefit dinner and auction supporting medical care for children with orthopedic conditions, burns, and spinal cord injuries."
+   },
+   {
+    "rank": 23,
+    "id": "f:931",
+    "fact": "Hero Dog Awards | is hosted by | American Humane",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "American Humane's \"Hero Dog Awards\" (October): A star-studded gala honoring heroic canines and their human companions."
+   },
+   {
+    "rank": 25,
+    "id": "f:956",
+    "fact": "user | plans to attend | Strut Your Mutt",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm really looking forward to the silent auction and raffles at \"Strut Your Mutt\"."
+   },
+   {
+    "rank": 27,
+    "id": "f:950",
+    "fact": "Strut Your Mutt | registration deadline | September 1st",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Registration:** Register online by September 1st to receive a complimentary event t-shirt and goodie bag."
+   },
+   {
+    "rank": 32,
+    "id": "f:953",
+    "fact": "Strut Your Mutt | partnered with | ASPCA Los Angeles",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "Best Friends Animal Society has partnered with several local animal welfare organizations, including:\n\n* ASPCA Los Angeles"
+   },
+   {
+    "rank": 37,
+    "id": "f:930",
+    "fact": "Strut Your Mutt | occurs in | September",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "Best Friends Animal Society's \"Strut Your Mutt\" (September): A fun dog walk and festival to raise funds for animal welfare organizations."
+   },
+   {
+    "rank": 38,
+    "id": "f:958",
+    "fact": "user | plans to attend with | friends",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'll probably attend with a few friends who are also passionate about animal welfare."
+   },
+   {
+    "rank": 39,
+    "id": "f:932",
+    "fact": "Hero Dog Awards | occurs in | October",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "American Humane's \"Hero Dog Awards\" (October): A star-studded gala honoring heroic canines and their human companions."
+   },
+   {
+    "rank": 42,
+    "id": "f:951",
+    "fact": "Strut Your Mutt | partnered with | LA Animal Services",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "Best Friends Animal Society has partnered with several local animal welfare organizations, including:\n\n* LA Animal Services"
+   },
+   {
+    "rank": 44,
+    "id": "f:947",
+    "fact": "Strut Your Mutt | date | Saturday, September 18, 2023",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "**Date:** Saturday, September 18, 2023"
+   },
+   {
+    "rank": 45,
+    "id": "f:929",
+    "fact": "Strut Your Mutt | is hosted by | Best Friends Animal Society",
+    "date": "2023/04/02 (Sun) 22:15",
+    "evidence": true,
+    "outdated": false,
+    "span": "Best Friends Animal Society's \"Strut Your Mutt\" (September): A fun dog walk and festival to raise funds for animal welfare organizations."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 11101,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/04/02 (Sun) 14:23 | user | volunteering at | Child"
+ },
+ {
+  "id": "lme-gpt4_5438fa52",
+  "type": "temporal-reasoning",
+  "date": "2023/05/27 (Sat) 16:21",
+  "question": "Which event happened first, my attendance at a cultural festival or the start of my Spanish classes?",
+  "gold": "Spanish classes",
+  "answer": "The memory does not hold the information the question asks for.",
+  "reply": "The memory does not hold the information the question asks for.",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:367",
+    "fact": "user | is taking classes in | Spanish",
+    "date": "2023/05/27 (Sat) 14:08",
+    "evidence": true,
+    "outdated": false,
+    "span": "By the way, I've been taking Spanish classes, and I'm curious if it'll be useful during my trip."
+   },
+   {
+    "rank": 18,
+    "id": "f:362",
+    "fact": "user | is planning a trip to | Europe",
+    "date": "2023/05/27 (Sat) 14:08",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm planning a trip to Europe next summer to visit my relatives in Germany, France, and the UK."
+   },
+   {
+    "rank": 35,
+    "id": "f:363",
+    "fact": "user | is visiting relatives in | Germany",
+    "date": "2023/05/27 (Sat) 14:08",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm planning a trip to Europe next summer to visit my relatives in Germany, France, and the UK."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 10368,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/27 (Sat) 14:08 | user | is taking classes in | "
+ },
+ {
+  "id": "lme-72e3ee87",
+  "type": "knowledge-update",
+  "date": "2023/06/27 (Tue) 19:26",
+  "question": "How many episodes of the Science series have I completed on Crash Course?",
+  "gold": "50",
+  "answer": "10",
+  "reply": "10 episodes",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:191",
+    "fact": "user | reading interest | science",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'd like to focus on books that are related to science, history, or self-improvement."
+   },
+   {
+    "rank": 2,
+    "id": "f:185",
+    "fact": "user | daily crash course episode goal | 1 episode",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I want to watch 1 Crash Course episode daily."
+   },
+   {
+    "rank": 3,
+    "id": "f:181",
+    "fact": "user | bedtime | 11:30 PM",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I wake up at 7:30 AM and go to bed at 11:30 PM."
+   },
+   {
+    "rank": 10,
+    "id": "f:187",
+    "fact": "user | prioritizes | exercise",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'd also like to prioritize reading and exercise in my daily routine."
+   },
+   {
+    "rank": 19,
+    "id": "f:184",
+    "fact": "user | lunch break duration | 1 hour",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "My lunch break is 1 hour."
+   },
+   {
+    "rank": 20,
+    "id": "f:182",
+    "fact": "user | work start time | 9:00 AM",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "My work hours are from 9:00 AM to 5:30 PM."
+   },
+   {
+    "rank": 23,
+    "id": "f:199",
+    "fact": "user | considering taking course on | Data Science with Python",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm thinking of taking an online course on Data Science with Python."
+   },
+   {
+    "rank": 29,
+    "id": "f:188",
+    "fact": "user | has fixed appointments | no",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I don't have any fixed appointments or commitments that I need to schedule around."
+   },
+   {
+    "rank": 33,
+    "id": "f:197",
+    "fact": "user | wants to improve skills in | Adobe Photoshop",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "do you know of any online courses or resources that can help me improve my skills in Adobe Photoshop and Illustrator?"
+   },
+   {
+    "rank": 38,
+    "id": "f:190",
+    "fact": "user | currently reading | The Power of Habit",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I've finished \"Sapiens\" and I'm currently reading \"The Power of Habit\"."
+   },
+   {
+    "rank": 41,
+    "id": "f:179",
+    "fact": "user | currently watching | Crash Course Science episode 10",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "Oh, and by the way, I'm currently on episode 10 of the Science series!"
+   },
+   {
+    "rank": 44,
+    "id": "f:192",
+    "fact": "user | reading interest | history",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'd like to focus on books that are related to science, history, or self-improvement."
+   },
+   {
+    "rank": 49,
+    "id": "f:198",
+    "fact": "user | wants to improve skills in | Adobe Illustrator",
+    "date": "2023/05/24 (Wed) 01:00",
+    "evidence": true,
+    "outdated": false,
+    "span": "do you know of any online courses or resources that can help me improve my skills in Adobe Photoshop and Illustrator?"
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 9579,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/24 (Wed) 01:00 | user | reading interest | scie"
+ },
+ {
+  "id": "lme-91b15a6e",
+  "type": "multi-session",
+  "date": "2023/05/30 (Tue) 20:17",
+  "question": "What is the minimum amount I could get if I sold the vintage diamond necklace and the antique vanity?",
+  "gold": "$5,150",
+  "answer": "The memory does not contain information about a vintage diamond necklace or its sale price.",
+  "reply": "The memory does not contain information about a vintage diamond necklace or its sale price.",
+  "evidence_facts": [
+   {
+    "rank": 1,
+    "id": "f:475",
+    "fact": "antique vanity | estimated minimum sale price | $150",
+    "date": "2023/05/25 (Thu) 06:57",
+    "evidence": true,
+    "outdated": false,
+    "span": "I think I can sell it for at least $150, considering I originally bought it for that amount and I've put in some work to restore it."
+   },
+   {
+    "rank": 2,
+    "id": "f:473",
+    "fact": "antique vanity | original purchase price | $150",
+    "date": "2023/05/25 (Thu) 06:57",
+    "evidence": true,
+    "outdated": false,
+    "span": "The $150 you paid is a good starting point."
+   },
+   {
+    "rank": 3,
+    "id": "f:474",
+    "fact": "user | plans to sell | antique vanity",
+    "date": "2023/05/25 (Thu) 06:57",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm actually planning to sell the vanity online, and I'll definitely make sure to take good photos and write a detailed description."
+   },
+   {
+    "rank": 4,
+    "id": "f:472",
+    "fact": "user | is restoring | antique vanity",
+    "date": "2023/05/25 (Thu) 06:57",
+    "evidence": true,
+    "outdated": false,
+    "span": "I'm actually restoring an antique vanity and I'm thinking of selling it online or at a local antique market."
+   }
+  ],
+  "n_shown": 50,
+  "block_chars": 10052,
+  "block_head": "MEMORY (facts that GRAFT recalled from your earlier chat sessions with this user, most relevant first; each gives the session date and the sentence it comes from; when two facts disagree, the one from the later session is the current one):\n[M1] 2023/05/25 (Thu) 06:57 | antique vanity | estimated min"
+ }
+]

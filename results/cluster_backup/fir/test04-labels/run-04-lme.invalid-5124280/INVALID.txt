@@ -1,0 +1,1 @@
+invalid: merged before the available-field fix (Flotilla strategy_labels); all 1,450 pool rows labelled none. Replaced by run-04-lme.

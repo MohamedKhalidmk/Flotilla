@@ -1,0 +1,25 @@
+{
+ "run_seconds": 5731.7,
+ "exec": [
+  "/home/khaledmk/projects/def-sylu/khaledmk/flotilla/envs/flotilla/bin/python",
+  "-m",
+  "flotilla.memory_route",
+  "prepare",
+  "--items",
+  "/scratch/khaledmk/flotilla/lme/runitems/memory/lmem_15.jsonl",
+  "--url",
+  "http://127.0.0.1:59229/v1",
+  "--model",
+  "qwen_w4a16",
+  "--cache",
+  "/scratch/khaledmk/flotilla/lme/graft_cache"
+ ],
+ "returncode": 0,
+ "servers": {
+  "qwen_w4a16": {
+   "gpus": 1,
+   "gpu_seconds_run": 5731.7,
+   "gpu_seconds_incl_startup": 5731.7
+  }
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "gsm8k-train-2338": "10 bottles x 2 cups + 5 half bottles x 1 cup = 25 cups. Every route answered 25; the gold says 30.",
+ "gsm8k-train-1464": "'Three times more' read as 3 x 7000 x 31 = 651,000 by every route; the gold 868,000 uses 4 x 7000 x 31. The wording is ambiguous; Qwen's reading is the common one.",
+ "gsm8k-train-2882": "Dexter used 3/8 and Jay 5/8 of one gallon, so nothing is left: every route answered 0. The gold 4 (litres) assumes each had a gallon, which the question does not say.",
+ "gsm8k-train-3588": "Tripling each day for four days: start x 3^4 = 810, start = 10 (every route). The gold 30 uses three triplings.",
+ "gsm8k-train-5436": "5 products with 5 minutes between each: 4 waits = 20 minutes + 30 = 50 (every route). The gold 55 counts 5 waits; ambiguous at best.",
+ "lcb-abc337_e": "An interactive problem (the program must talk to a judge). The stored stdin/stdout tests cannot judge it, so no answer can pass; Qwen's programs answered with fixed outputs."
+}

@@ -1,0 +1,12 @@
+row,kind,split,questions,accuracy,gpu_seconds_per_question,output_tokens_per_question,points_vs_best_fixed,gpu_vs_best_fixed,picked,params,keep_rule
+label,router,dev,217,0.9171,2.62,2030,-6.5,0.168,fast:217,,drop
+success,router,dev,217,0.9585,9.16,4769,-2.3,0.589,fast:38 tools:47 deep:12 deep_tools:110 vote:9 vote_tools:1,tau=0.82,drop
+bge_lr,router,dev,217,0.977,10.91,12087,-0.5,0.702,fast:5 tools:19 deep:104 deep_tools:3 vote:54 vote_tools:32,C=1.0 tau=0.95,"keep (within 1 point, less compute)"
+knn,router,dev,217,0.9631,11.57,14220,-1.8,0.744,fast:10 tools:34 deep:42 deep_tools:24 vote:72 vote_tools:35,k=50 tau=0.99,drop
+fast,fixed route,dev,217,0.9171,2.62,2030,-6.5,0.168,fast:217,,
+tools,fixed route,dev,217,0.9401,4.29,2239,-4.1,0.276,tools:217,,
+deep,fixed route,dev,217,0.9539,7.23,4657,-2.8,0.465,deep:217,,
+deep_tools,fixed route,dev,217,0.9447,12.32,5577,-3.7,0.793,deep_tools:217,,
+vote (best fixed),fixed route,dev,217,0.9816,15.54,19757,0.0,1.0,vote:217,,
+vote_tools,fixed route,dev,217,0.9631,18.79,21010,-1.8,1.209,vote_tools:217,,
+oracle,"cheapest correct route, known only after trying all",dev,217,0.9908,3.19,2880,0.9,0.205,fast:201 tools:11 deep:4 vote_tools:1,,

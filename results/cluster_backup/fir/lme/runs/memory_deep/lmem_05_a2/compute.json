@@ -1,0 +1,10 @@
+{
+ "run_seconds": 133.0,
+ "servers": {
+  "qwen_w4a16": {
+   "gpus": 1,
+   "gpu_seconds_run": 133.0,
+   "gpu_seconds_incl_startup": 133.1
+  }
+ }
+}

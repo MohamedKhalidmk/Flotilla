@@ -1,0 +1,47 @@
+{
+ "qwen_w4a16": {
+  "servers_file": "/home/khaledmk/projects/def-sylu/khaledmk/flotilla/configs/servers_longmemeval_memory.json",
+  "spec": {
+   "model": "/scratch/khaledmk/flotilla/quant/qwen3.8-27b-w4a16",
+   "gpus": 1,
+   "args": [
+    "--max-model-len",
+    "163840",
+    "--gpu-memory-utilization",
+    "0.85",
+    "--max-num-seqs",
+    "64",
+    "--reasoning-parser",
+    "qwen3",
+    "--enable-auto-tool-choice",
+    "--tool-call-parser",
+    "qwen3_coder"
+   ]
+  },
+  "cmd": [
+   "serve",
+   "/scratch/khaledmk/flotilla/quant/qwen3.8-27b-w4a16",
+   "--served-model-name",
+   "qwen_w4a16",
+   "--port",
+   "56777",
+   "--tensor-parallel-size",
+   "1",
+   "--seed",
+   "20261119",
+   "--max-model-len",
+   "163840",
+   "--gpu-memory-utilization",
+   "0.85",
+   "--max-num-seqs",
+   "64",
+   "--reasoning-parser",
+   "qwen3",
+   "--enable-auto-tool-choice",
+   "--tool-call-parser",
+   "qwen3_coder"
+  ],
+  "gpus": "0",
+  "slurm_job": "5433493"
+ }
+}
