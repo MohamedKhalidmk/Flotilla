@@ -138,7 +138,10 @@ class FakeAsyncClient:
 
     async def _create(self, **kw):
         self.seen.append(kw)
-        content, calls = self.replies[len(self.seen) - 1]
+        reply = self.replies[len(self.seen) - 1]
+        if isinstance(reply, Exception):
+            raise reply
+        content, calls = reply
         tcs = [_Obj(id=f"c{i}", type="function", function=_Obj(name=n, arguments=json.dumps({"input": a})))
                for i, (n, a) in enumerate(calls)] or None
         msg = _Obj(content=content, tool_calls=tcs, reasoning="")
@@ -205,3 +208,56 @@ def test_pilot_cost_estimate_from_token_counts():
     est = oc.pilot_cost_estimate(rows)
     assert est["forced_code"]["usd"] == round(oc.PRICE_PER_M["input"] + oc.PRICE_PER_M["output"], 2)
     assert est["total_usd"] == round(4 * est["forced_code"]["usd"], 2)
+
+
+def _rate_limited():
+    from openai import RateLimitError
+    e = RateLimitError.__new__(RateLimitError)   # a 429 without building an HTTP response
+    Exception.__init__(e, "rate limited")
+    return e
+
+
+def _row(i):
+    return {**ROW, "id": f"mmlupro-{i}"}
+
+
+def test_run_forced_retries_429_with_backoff_then_writes_the_question(monkeypatch, tmp_path, capsys):
+    """Checks that a 429 is retried after 3 s, then 6 s, and the question is then answered, written and printed.
+    Guards against: a rate limit that kills the run, or retries without the backoff the user set."""
+    seen = _patch_client(monkeypatch, [_rate_limited(), _rate_limited(), ('{"final_answer": "C"}', []),
+                                       ("", [("python_exec", "print('CHECK PASS')")])])
+    waits = []
+
+    async def no_wait(s):
+        waits.append(s)
+    monkeypatch.setattr(oc.system.asyncio, "sleep", no_wait)
+    out = tmp_path / "api.jsonl"
+    recs = asyncio.run(oc.run_forced([_row(1)], "self_check", None, str(out)))
+    assert waits == [3, 6] and len(seen) == 4
+    assert [r["id"] for r in recs] == ["mmlupro-1"] and recs[0]["correct"] is True
+    assert len(out.read_text().splitlines()) == 1
+    assert "mmlupro-1  correct=True" in capsys.readouterr().out
+
+
+def test_run_forced_stops_on_any_other_error_and_saves_nothing(monkeypatch, tmp_path):
+    """Checks that a non-429 error raises CallFailed, sends no further call (no verifier retry) and writes nothing.
+    Guards against: a failed call saved as an empty answer, or a run that keeps spending after a failure."""
+    seen = _patch_client(monkeypatch, [RuntimeError("provider returned 500"), ('{"final_answer": "C"}', [])])
+    out = tmp_path / "api.jsonl"
+    import pytest
+    with pytest.raises(oc.CallFailed):
+        asyncio.run(oc.run_forced([_row(1), _row(2)], "self_check", None, str(out)))
+    assert len(seen) == 1 and (not out.exists() or out.read_text() == "")
+
+
+def test_run_forced_resumes_and_stops_at_max_cost(monkeypatch, tmp_path):
+    """Checks that ids already in out are skipped on a rerun, and that max_cost stops before the next question.
+    Guards against: paying twice for finished questions, or a cost cap that is ignored."""
+    out = tmp_path / "api.jsonl"
+    out.write_text(json.dumps({"id": "mmlupro-1", "route": "self_check", "cost": 0.5, "correct": True}) + "\n")
+    seen = _patch_client(monkeypatch, [('{"final_answer": "C"}', []), ("", [("python_exec", "print('CHECK PASS')")])])
+    recs = asyncio.run(oc.run_forced([_row(1), _row(2), _row(3)], "self_check", None, str(out), max_cost=0.5000001))
+    assert len(seen) == 2 and [r["id"] for r in recs] == ["mmlupro-1", "mmlupro-2"]
+    seen.clear()
+    recs = asyncio.run(oc.run_forced([_row(1), _row(2), _row(3)], "self_check", None, str(out), max_cost=0.5))
+    assert seen == [] and len(recs) == 2

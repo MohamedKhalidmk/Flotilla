@@ -28,12 +28,13 @@ server changes (OpenRouter, thinking switch moved to reasoning.enabled by system
     rows = oc.load_rows("/content/hf/pool/forced_pilot153.parquet")
     tests = oc.load_lcb_tests("/content/hf/pool/lcb_tests.jsonl.gz", rows)
     oc.regrade_pilot(rows, tests)                       # gate 0: the pilot's 1,224 stored verdicts reproduce
-    recs = await oc.run_forced(rows, "forced_code", tests, concurrency=8)   # Colab cells allow top-level await
+    recs = await oc.run_forced(rows, "forced_code", tests, out="/content/drive/MyDrive/forced_api.jsonl")
     print(oc.compare_to_pilot(recs, rows))
 
 This module makes no model call by itself; `openrouter_call` builds the call and `answer_question` uses it.
 """
 import asyncio
+import contextvars
 import gzip
 import json
 import statistics
@@ -263,6 +264,39 @@ PILOT_ROUTES = ("fast", "tools", "deep", "deep_tools") + FORCED
 CONFIGS = Path(__file__).resolve().parents[2] / "configs" / "systems"
 # Wafer's price for Qwen3.8-27B FP8 on OpenRouter (USD per million tokens, 2026-12-04), for the cost line only.
 PRICE_PER_M = {"input": 0.06, "output": 1.96}
+# HTTP 429 only: 3, 6, 12, 24, 48, 60, 60 s between 8 tries (user, 2026-12-05); any other error raises at once.
+RETRY_429 = {"first_s": 3, "max_s": 60, "tries": 8}
+_CALLS = contextvars.ContextVar("forced_calls")
+
+
+async def _gate(name: str) -> None:
+    """Before every call: after a failed call in this question, send nothing more (Flotilla's loop would go on)."""
+    acc = _CALLS.get(None)
+    if acc is not None and acc["failed"]:
+        raise CallFailed(f"not sent after an earlier failure: {acc['failed']}")
+
+
+class CallFailed(RuntimeError):
+    """A model call failed (any error but a 429, or a 429 after every retry): the run stops; nothing is saved for
+    the question."""
+
+
+def _after_call(name: str, r) -> None:
+    """Every successful call of the current question: OpenRouter's billed cost and the provider that served it."""
+    acc = _CALLS.get(None)
+    if acc is None:
+        return
+    if isinstance(r, BaseException):
+        acc["failed"] = acc["failed"] or f"{type(r).__name__}: {r}"[:300]
+        return
+    u = getattr(r, "usage", None)
+    cost = getattr(u, "cost", None)
+    if cost is None and hasattr(u, "model_dump"):
+        cost = (u.model_dump() or {}).get("cost")
+    acc["calls"] += 1
+    acc["cost"] += float(cost or 0)
+    acc["cost_reported"] += cost is not None
+    acc["providers"].add(str(getattr(r, "provider", None)))
 
 
 def forced_config(route: str, api_key_env: str = "OPENROUTER_API_KEY") -> system.SystemConfig:
@@ -277,7 +311,8 @@ def forced_config(route: str, api_key_env: str = "OPENROUTER_API_KEY") -> system
     req = dict(srv.get("request") or {})
     req["extra_body"] = {**(req.get("extra_body") or {}), "provider": OPENROUTER["provider"]}
     conf["servers"] = {name: {**srv, "url": OPENROUTER["base_url"], "model": OPENROUTER["model"],
-                              "api_key_env": api_key_env, "thinking_switch": "openrouter", "request": req}}
+                              "api_key_env": api_key_env, "thinking_switch": "openrouter", "request": req,
+                              "retry_policy": RETRY_429}}
     return system.SystemConfig(**{k: v for k, v in conf.items() if k not in ("name", "notes")})
 
 
@@ -294,56 +329,104 @@ def pilot_route(task_type: str) -> dict:
     return {"router": "known-task-type", "task_type": task_type, "models": r["models"], "tools": r["tools"]}
 
 
-def trace_record(d: dict, route: str) -> dict:
-    """One finished trace as a record: the final answer and what it cost (every call: answer, tool rounds, rule
-    listing, self-check, retry)."""
+def trace_record(d: dict, route: str, acc: dict) -> dict:
+    """One finished trace as a record: the final answer and what it cost over every call (answer, tool rounds, rule
+    listing, self-check, retry). cost is OpenRouter's billed cost when every call reported one, else the token
+    estimate at PRICE_PER_M (cost_source says which)."""
     samples = [s for m in d["models"] for s in m["samples"]]
     ti = sum(s["tokens_in"] for s in samples)
     to = sum(s["tokens_out"] for s in samples)
-    errors = [s["text"][:300] for s in samples if str(s["text"]).startswith("ERROR")]
+    est = round(ti / 1e6 * PRICE_PER_M["input"] + to / 1e6 * PRICE_PER_M["output"], 6)
+    billed = acc["calls"] > 0 and acc["cost_reported"] == acc["calls"]
     return {"id": d["item_id"], "route": route, "final_answer": d["final_answer"], "tokens_in": ti, "tokens_out": to,
-            "model_calls": len(samples), "calls": len(d["call_log"]), "tool_calls": len(d["tools"]),
+            "model_calls": acc["calls"], "calls": len(d["call_log"]), "tool_calls": len(d["tools"]),
             "hit_length": any(c.get("finish_reason") == "length" for c in d["call_log"]),
             "verifier_verdict": (d.get("verifier") or {}).get("verdict"), "self_check_rounds": len(d["self_check"]),
-            "wall_seconds": d["wall_seconds"], "errors": errors,
-            "cost_estimate": round(ti / 1e6 * PRICE_PER_M["input"] + to / 1e6 * PRICE_PER_M["output"], 6),
-            "trace": d}
+            "wall_seconds": d["wall_seconds"], "providers": sorted(acc["providers"]),
+            "cost": round(acc["cost"], 6) if billed else est, "cost_source": "billed" if billed else "estimate",
+            "cost_estimate": est, "trace": d}
 
 
 async def answer_forced(row: dict, route: str, cfg: system.SystemConfig | None = None) -> dict:
-    """One question on one forced route, through flotilla.core.system.answer exactly as the pilot ran it."""
+    """One question on one forced route, through flotilla.core.system.answer exactly as the pilot ran it. Flotilla's
+    loop records a failed call as an ERROR sample and goes on; here any such sample raises CallFailed, so a failed
+    call is never kept as an answer."""
     cfg = cfg or forced_config(route)
-    tr = Trace(run_id=f"api-{route}", protocol_version=cfg.protocol_version,
-               prompt_versions={"solver": cfg.prompt_version, "verifier": cfg.verifier_version},
-               benchmark="pilot_pool", item_id=row["id"], split="dev")
-    await system.answer(pilot_item(row), pilot_route(row["task_type"]), cfg, tr)
-    return trace_record(tr.finish(), route)
+    cfg.after_call, cfg.before_call = _after_call, _gate
+    acc = {"calls": 0, "cost": 0.0, "cost_reported": 0, "providers": set(), "failed": None}
+    tok = _CALLS.set(acc)
+    try:
+        tr = Trace(run_id=f"api-{route}", protocol_version=cfg.protocol_version,
+                   prompt_versions={"solver": cfg.prompt_version, "verifier": cfg.verifier_version},
+                   benchmark="pilot_pool", item_id=row["id"], split="dev")
+        await system.answer(pilot_item(row), pilot_route(row["task_type"]), cfg, tr)
+    finally:
+        _CALLS.reset(tok)
+    d = tr.finish()
+    errors = [s["text"][:300] for m in d["models"] for s in m["samples"] if str(s["text"]).startswith("ERROR")]
+    if acc["failed"] or errors:
+        raise CallFailed(f"{row['id']} {route}: call failed: {acc['failed'] or errors[0]}")
+    return trace_record(d, route, acc)
 
 
-async def run_forced(rows: list[dict], route: str, tests: dict | None = None, concurrency: int = 8,
+def load_records(out: str, route: str | None = None) -> list[dict]:
+    """Records already written to out (all routes, or one)."""
+    p = Path(out)
+    if not p.exists():
+        return []
+    recs = [json.loads(l) for l in open(p) if l.strip()]
+    return [r for r in recs if route is None or r["route"] == route]
+
+
+async def run_forced(rows: list[dict], route: str, tests: dict | None, out: str, concurrency: int = 1,
                      max_cost: float | None = None) -> list[dict]:
-    """Every row on one forced route, graded as the pilot labels are (label_loop.grade). An exception on one question
-    is recorded on it (final_answer None) and the rest go on. max_cost: stop starting new questions once the
-    estimated spend of finished ones reaches it."""
+    """Every row on one forced route, graded as the pilot labels are (label_loop.grade).
+    - out: jsonl path; each finished question is appended and flushed; (id, route) pairs already there are skipped,
+      so a rerun resumes.
+    - A failed call (any error but a 429, or a 429 after 8 tries with backoff) raises CallFailed and stops the run;
+      the question is not written. Finished questions stay in out.
+    - max_cost: once the cost of this route's records in out (earlier runs included) reaches it, no new question
+      starts; questions already running finish and are written.
+    - concurrency: questions at once (default 1; a question's own calls run as Flotilla runs them).
+    Prints one line per question: id, correct, tokens_out, tool_calls, cost, provider. Returns this route's records."""
     cfg = forced_config(route)
-    sem, out, spent = asyncio.Semaphore(concurrency), [], [0.0]
+    done = {r["id"] for r in load_records(out, route)}
+    spent = sum(r.get("cost") or 0 for r in load_records(out, route))
+    todo = iter([r for r in rows if r["id"] not in done])
+    print(f"{route}: {len(done)} already in {out}, {len(rows) - len(done)} to run, spent so far ${spent:.4f}", flush=True)
+    state = {"spent": spent, "stop": False}
+    f = open(out, "a")
 
-    async def one(r: dict) -> None:
-        async with sem:
-            if max_cost is not None and spent[0] >= max_cost:
+    async def worker() -> None:
+        while not state["stop"]:
+            if max_cost is not None and state["spent"] >= max_cost:
+                if not state["stop"]:
+                    print(f"{route}: max_cost ${max_cost} reached (${state['spent']:.4f}); stopping", flush=True)
+                state["stop"] = True
                 return
-            t0 = time.time()
-            try:
-                rec = await answer_forced(r, route, cfg)
-            except Exception as e:  # noqa: BLE001 - keep going; the record says why
-                rec = {"id": r["id"], "route": route, "final_answer": None, "errors": [f"{type(e).__name__}: {e}"[:300]],
-                       "tokens_in": 0, "tokens_out": 0, "hit_length": False, "cost_estimate": 0.0,
-                       "wall_seconds": round(time.time() - t0, 3)}
+            r = next(todo, None)
+            if r is None:
+                return
+            rec = await answer_forced(r, route, cfg)
             rec["correct"] = grade(r, rec["final_answer"], tests)
-            spent[0] += rec["cost_estimate"]
-            out.append(rec)
-    await asyncio.gather(*(one(r) for r in rows))
-    return out
+            f.write(json.dumps(rec) + "\n")
+            f.flush()
+            state["spent"] += rec["cost"]
+            print(f"{rec['id']}  correct={rec['correct']}  tokens_out={rec['tokens_out']}  tool_calls={rec['tool_calls']}"
+                  f"  cost=${rec['cost']:.4f} ({rec['cost_source']})  provider={','.join(rec['providers'])}", flush=True)
+
+    tasks = [asyncio.create_task(worker()) for _ in range(max(1, concurrency))]
+    try:
+        await asyncio.gather(*tasks)
+    except BaseException:
+        state["stop"] = True
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+    finally:
+        f.close()
+    return load_records(out, route)
 
 
 def regrade_pilot(rows: list[dict], tests: dict | None = None) -> int:
@@ -365,7 +448,7 @@ def compare_to_pilot(records: list[dict], rows: list[dict]) -> dict:
     """Right answers per route and source, API against the pilot, with tokens and the estimated cost."""
     by_id = {r["id"]: r for r in rows}
     t = defaultdict(lambda: {"api": 0, "pilot": 0, "n": 0})
-    tok = defaultdict(lambda: {"api_tokens_out": 0, "pilot_tokens_out": 0, "cost_estimate": 0.0, "errors": 0})
+    tok = defaultdict(lambda: {"api_tokens_out": 0, "pilot_tokens_out": 0, "cost": 0.0})
     for x in records:
         row, rt = by_id[x["id"]], x["route"]
         for key in (f"{rt}/{row['source']}", f"{rt}/all"):
@@ -374,8 +457,7 @@ def compare_to_pilot(records: list[dict], rows: list[dict]) -> dict:
             t[key]["n"] += 1
         tok[rt]["api_tokens_out"] += x.get("tokens_out") or 0
         tok[rt]["pilot_tokens_out"] += row[f"pilot_{rt}_tokens_out"] or 0
-        tok[rt]["cost_estimate"] = round(tok[rt]["cost_estimate"] + (x.get("cost_estimate") or 0), 4)
-        tok[rt]["errors"] += bool(x.get("errors"))
+        tok[rt]["cost"] = round(tok[rt]["cost"] + (x.get("cost") or 0), 4)
     return {"right": dict(sorted(t.items())), "tokens": dict(tok)}
 
 

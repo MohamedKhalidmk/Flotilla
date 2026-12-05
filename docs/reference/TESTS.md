@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-142 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+145 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -139,6 +139,9 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_forced_code_first_call_names_python_exec_and_runs_it` | Checks that forced_code's first call names python_exec (thinking on, temperature 0, 32,768 cap) and flotilla runs it. | a forced route whose tool is optional, not executed, or run elsewhere. |
 | `test_self_check_runs_the_check_program_and_stops_on_pass` | Checks that self_check makes a check call forced to python_exec, runs it here and stops on CHECK PASS. | a self-check that is skipped, unforced or judged by the model. |
 | `test_pilot_cost_estimate_from_token_counts` | Checks the cost line: tokens in and out at Wafer's per-million prices. | a cost estimate off by the million or with input and output prices swapped. |
+| `test_run_forced_retries_429_with_backoff_then_writes_the_question` | Checks that a 429 is retried after 3 s, then 6 s, and the question is then answered, written and printed. | a rate limit that kills the run, or retries without the backoff the user set. |
+| `test_run_forced_stops_on_any_other_error_and_saves_nothing` | Checks that a non-429 error raises CallFailed, sends no further call (no verifier retry) and writes nothing. | a failed call saved as an empty answer, or a run that keeps spending after a failure. |
+| `test_run_forced_resumes_and_stops_at_max_cost` | Checks that ids already in out are skipped on a rerun, and that max_cost stops before the next question. | paying twice for finished questions, or a cost cap that is ignored. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 

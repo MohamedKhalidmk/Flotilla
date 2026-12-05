@@ -53,6 +53,7 @@ class SystemConfig:
     protocol_version: str = "protocol-v2"
     extra: dict = field(default_factory=dict)
     before_call: object = None             # optional async callable(server_name) run before every model call (rate/call caps)
+    after_call: object = None              # optional callable(server_name, response or the exception) after every call
 
 
 # ------------------------------------------------------------------ prompts
@@ -151,17 +152,25 @@ async def _create(name: str, srv: dict, client: AsyncOpenAI, msgs: list[dict], c
     req = srv.get("request", {})
     if srv.get("thinking_switch") == "openrouter":
         req = openrouter_request(req)
-    for attempt in range(5):
+    policy = srv.get("retry_policy")   # e.g. {"first_s": 3, "max_s": 60, "tries": 8}: retry HTTP 429 only, raise the rest
+    retry_on = (RateLimitError,) if policy else (RateLimitError, APIConnectionError, APITimeoutError, InternalServerError)
+    tries = policy["tries"] if policy else 5
+    for attempt in range(tries):
         if cfg.before_call is not None:
             await cfg.before_call(name)
         try:
-            return await client.chat.completions.create(model=srv["model"], messages=msgs, temperature=temperature,
-                                                        max_tokens=srv.get("max_tokens", cfg.max_tokens),
-                                                        **req, **extra)
-        except (RateLimitError, APIConnectionError, APITimeoutError, InternalServerError):
-            if attempt == 4:
-                raise
-            await asyncio.sleep(15 * 2 ** attempt)
+            r = await client.chat.completions.create(model=srv["model"], messages=msgs, temperature=temperature,
+                                                     max_tokens=srv.get("max_tokens", cfg.max_tokens), **req, **extra)
+        except Exception as e:  # noqa: BLE001 - retried or re-raised below
+            if isinstance(e, retry_on) and attempt < tries - 1:
+                await asyncio.sleep(min(policy["first_s"] * 2 ** attempt, policy["max_s"]) if policy else 15 * 2 ** attempt)
+                continue
+            if cfg.after_call is not None:
+                cfg.after_call(name, e)
+            raise
+        if cfg.after_call is not None:
+            cfg.after_call(name, r)
+        return r
 
 
 FINAL_ROUND_NOTE = ("No more tool calls are available. Do not call a tool. Give your final answer now, "
