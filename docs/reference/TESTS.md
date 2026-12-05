@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-145 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+149 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -142,6 +142,10 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_run_forced_retries_429_with_backoff_then_writes_the_question` | Checks that a 429 is retried after 3 s, then 6 s, and the question is then answered, written and printed. | a rate limit that kills the run, or retries without the backoff the user set. |
 | `test_run_forced_stops_on_any_other_error_and_saves_nothing` | Checks that a non-429 error raises CallFailed, sends no further call (no verifier retry) and writes nothing. | a failed call saved as an empty answer, or a run that keeps spending after a failure. |
 | `test_run_forced_resumes_and_stops_at_max_cost` | Checks that ids already in out are skipped on a rerun, and that max_cost stops before the next question. | paying twice for finished questions, or a cost cap that is ignored. |
+| `test_pool_rows_checks_the_pool_against_the_pilot` | Checks that the pool must hold 1,450 unique ids, no GPQA, and every pilot question unchanged, and 'task' becomes 'question'. | labelling a pool whose pilot questions or gold differ from the ones gate 0 checked. |
+| `test_check_first_flags_a_forced_code_answer_without_a_tool_round` | Checks that the first answer is flagged when forced_code made no tool round, the provider is not Wafer or the cost is unbilled. | starting the full run after a first answer that did not go through the tool loop on Wafer. |
+| `test_pilot_agreement_counts_kappa_token_ratio_and_tool_calls` | Checks agreement, Cohen's kappa, the median API/GPU token ratio with its interval, the tool-call ratio and the n<15 flag. | an agreement table that compares the wrong columns or hides small task types. |
+| `test_run_pool_runs_the_pilot_first_for_every_route_and_caps_the_total` | Checks the order (pilot questions for all routes, then the rest) and that max_cost caps the total over all routes. | spending on the remaining pool before the pilot comparison, or a cap applied per route only. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 

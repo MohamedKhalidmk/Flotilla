@@ -31,6 +31,10 @@ server changes (OpenRouter, thinking switch moved to reasoning.enabled by system
     recs = await oc.run_forced(rows, "forced_code", tests, out="/content/drive/MyDrive/forced_api.jsonl")
     print(oc.compare_to_pilot(recs, rows))
 
+Whole pool (user, 2026-12-05): `run_pool` runs the 153 pilot questions first on all four routes (printing each
+route's agreement with the pilot), then the other 1,297, one resumable jsonl per route, under one total max_cost;
+`pool_rows` checks the pool against the pilot first and `check_first` reads the first answer.
+
 This module makes no model call by itself; `openrouter_call` builds the call and `answer_question` uses it.
 """
 import asyncio
@@ -388,7 +392,7 @@ async def run_forced(rows: list[dict], route: str, tests: dict | None, out: str,
     - max_cost: once the cost of this route's records in out (earlier runs included) reaches it, no new question
       starts; questions already running finish and are written.
     - concurrency: questions at once (default 1; a question's own calls run as Flotilla runs them).
-    Prints one line per question: id, correct, tokens_out, tool_calls, cost, provider. Returns this route's records."""
+    Prints one line per question: route, id, correct, tokens_out, tool_calls, cost, provider. Returns this route's records."""
     cfg = forced_config(route)
     done = {r["id"] for r in load_records(out, route)}
     spent = sum(r.get("cost") or 0 for r in load_records(out, route))
@@ -412,7 +416,7 @@ async def run_forced(rows: list[dict], route: str, tests: dict | None, out: str,
             f.write(json.dumps(rec) + "\n")
             f.flush()
             state["spent"] += rec["cost"]
-            print(f"{rec['id']}  correct={rec['correct']}  tokens_out={rec['tokens_out']}  tool_calls={rec['tool_calls']}"
+            print(f"{route}  {rec['id']}  correct={rec['correct']}  tokens_out={rec['tokens_out']}  tool_calls={rec['tool_calls']}"
                   f"  cost=${rec['cost']:.4f} ({rec['cost_source']})  provider={','.join(rec['providers'])}", flush=True)
 
     tasks = [asyncio.create_task(worker()) for _ in range(max(1, concurrency))]
@@ -472,3 +476,141 @@ def pilot_cost_estimate(rows: list[dict], routes=FORCED) -> dict:
                    "usd": round(ti / 1e6 * PRICE_PER_M["input"] + to / 1e6 * PRICE_PER_M["output"], 2)}
     out["total_usd"] = round(sum(v["usd"] for v in out.values()), 2)
     return out
+
+
+# ------------------------------------------------------------------ forced routes on the whole pool (user, 2026-12-05)
+
+POOL_SIZE = 1450
+SEED = 20261205
+
+
+def pool_rows(pool: list[dict], pilot_rows: list[dict]) -> list[dict]:
+    """The pool (pool_1450.parquet) checked against the pilot rows before any API call: 1,450 unique ids, no GPQA,
+    every pilot id present with the same question, task type, gold and ground truth. Returns the pool rows with a
+    'question' field (pool files may call it 'task')."""
+    rows = [{**r, "question": r.get("question", r.get("task"))} for r in pool]
+    ids = [r["id"] for r in rows]
+    bad = []
+    if len(ids) != POOL_SIZE or len(set(ids)) != POOL_SIZE:
+        bad.append(f"{len(ids)} rows, {len(set(ids))} unique ids; expected {POOL_SIZE}")
+    if any("gpqa" in str(r.get("source", "")).lower() or "gpqa" in r["id"].lower() for r in rows):
+        bad.append("GPQA rows in the pool")
+    by_id = {r["id"]: r for r in rows}
+    for p in pilot_rows:
+        q = by_id.get(p["id"])
+        if q is None:
+            bad.append(f"{p['id']}: pilot id not in the pool")
+            continue
+        for k in ("question", "task_type", "gold", "ground_truth"):
+            if (q.get(k) or None) != (p.get(k) or None):
+                bad.append(f"{p['id']}: {k} differs between the pool and the pilot")
+    if bad:
+        raise RuntimeError("pool check failed; no API call made:\n  " + "\n  ".join(bad[:20]))
+    return rows
+
+
+def check_first(rec: dict) -> list[str]:
+    """What looks wrong in the first API answer (an empty list means go on): no answer, cut at the cap, a provider
+    other than Wafer, no billed cost, and for forced_code no tool call or no model call after the tool round (the
+    round where Flotilla sends the reasoning back)."""
+    odd = []
+    if not (rec.get("final_answer") or "").strip():
+        odd.append("no final answer")
+    if rec.get("hit_length"):
+        odd.append("a call hit the token cap")
+    if not rec.get("providers") or any("wafer" not in p.lower() for p in rec["providers"]):
+        odd.append(f"provider is not Wafer: {rec.get('providers')}")
+    if rec.get("cost_source") != "billed":
+        odd.append("OpenRouter reported no cost on some call")
+    if rec["route"] == "forced_code" and (rec.get("tool_calls", 0) < 1 or rec.get("model_calls", 0) < 2):
+        odd.append(f"forced_code made {rec.get('tool_calls')} tool calls and {rec.get('model_calls')} model calls; "
+                   "expected a tool round and a call after it")
+    return odd
+
+
+def _kappa(a: list[bool], b: list[bool]) -> float | None:
+    n = len(a)
+    if not n:
+        return None
+    po = sum(x == y for x, y in zip(a, b)) / n
+    pa, pb = sum(a) / n, sum(b) / n
+    pe = pa * pb + (1 - pa) * (1 - pb)
+    return None if pe == 1 else round((po - pe) / (1 - pe), 3)
+
+
+def _median_ci(xs: list[float], b: int = 1000, seed: int = SEED) -> tuple:
+    import random
+    if not xs:
+        return None, None, None
+    rng = random.Random(seed)
+    meds = sorted(statistics.median(rng.choices(xs, k=len(xs))) for _ in range(b))
+    return round(statistics.median(xs), 3), round(meds[int(0.025 * b)], 3), round(meds[int(0.975 * b) - 1], 3)
+
+
+def pilot_agreement(records: list[dict], pilot_rows: list[dict], route: str, min_n: int = 15) -> dict:
+    """One route's API records on the pilot questions against the pilot (GPU, W4A16): verdict agreement and Cohen's
+    kappa; API/GPU output-token ratio per question (median, bootstrap 95% CI, 1,000 resamples, fixed seed), overall and
+    by task type (types with fewer than min_n questions flagged); tool-call ratio (API total / GPU total)."""
+    by_id = {r["id"]: r for r in pilot_rows}
+    recs = [x for x in records if x["route"] == route and x["id"] in by_id]
+
+    def block(rs):
+        api = [bool(x["correct"]) for x in rs]
+        gpu = [bool(by_id[x["id"]][f"pilot_{route}_correct"]) for x in rs]
+        ratio = [x["tokens_out"] / by_id[x["id"]][f"pilot_{route}_tokens_out"] for x in rs
+                 if by_id[x["id"]][f"pilot_{route}_tokens_out"]]
+        tg = sum(by_id[x["id"]][f"pilot_{route}_tool_calls"] or 0 for x in rs)
+        ta = sum(x.get("tool_calls") or 0 for x in rs)
+        med, lo, hi = _median_ci(ratio)
+        out = {"n": len(rs), "api_right": sum(api), "gpu_right": sum(gpu),
+               "agree": round(sum(x == y for x, y in zip(api, gpu)) / len(rs), 3) if rs else None,
+               "kappa": _kappa(api, gpu), "token_ratio_median": med, "token_ratio_ci": [lo, hi],
+               "tool_calls_api": ta, "tool_calls_gpu": tg, "tool_call_ratio": round(ta / tg, 3) if tg else None}
+        if len(rs) < min_n:
+            out["small_n"] = True
+        return out
+
+    types = sorted({by_id[x["id"]]["task_type"] for x in recs})
+    return {"route": route, "all": block(recs),
+            "by_task_type": {t: block([x for x in recs if by_id[x["id"]]["task_type"] == t]) for t in types}}
+
+
+def print_agreement(a: dict) -> None:
+    def line(name, b):
+        flag = "  (n<15)" if b.get("small_n") else ""
+        return (f"  {name:<12} n={b['n']:<4} API {b['api_right']} / GPU {b['gpu_right']}  agree={b['agree']}  "
+                f"kappa={b['kappa']}  tokens API/GPU median={b['token_ratio_median']} CI={b['token_ratio_ci']}  "
+                f"tool calls {b['tool_calls_api']}/{b['tool_calls_gpu']} ratio={b['tool_call_ratio']}{flag}")
+    print(f"{a['route']} on the pilot 153 (API vs GPU pilot):")
+    print(line("all", a["all"]))
+    for t, b in a["by_task_type"].items():
+        print(line(t, b))
+
+
+def route_out(out_dir: str, route: str) -> str:
+    return str(Path(out_dir) / f"forced_api_{route}.jsonl")
+
+
+def spent(out_dir: str, routes=FORCED) -> float:
+    return sum(r.get("cost") or 0 for rt in routes for r in load_records(route_out(out_dir, rt), rt))
+
+
+async def run_pool(pool: list[dict], pilot_rows: list[dict], tests: dict | None, out_dir: str, max_cost: float,
+                   routes=FORCED) -> dict:
+    """All forced routes on the whole pool: the pilot's 153 first for every route (then that route's agreement with
+    the pilot), then the remaining questions for every route. One jsonl per route in out_dir (resumable). max_cost
+    caps the total over all routes and files (earlier runs included); the run stops cleanly once it is reached."""
+    pilot_ids = {r["id"] for r in pilot_rows}
+    rest = [r for r in pool if r["id"] not in pilot_ids]
+    stats = {}
+    for phase, rows in (("pilot", pilot_rows), ("rest", rest)):
+        for rt in routes:
+            left = max_cost - spent(out_dir, [x for x in routes if x != rt])
+            recs = await run_forced(rows, rt, tests, route_out(out_dir, rt), concurrency=1, max_cost=left)
+            if phase == "pilot":
+                stats[rt] = pilot_agreement(recs, pilot_rows, rt)
+                print_agreement(stats[rt])
+            if spent(out_dir, routes) >= max_cost:
+                print(f"total max_cost ${max_cost} reached (${spent(out_dir, routes):.2f}); stopped in phase {phase}")
+                return {"stopped": True, "phase": phase, "route": rt, "pilot_stats": stats}
+    return {"stopped": False, "pilot_stats": stats, "spent": round(spent(out_dir, routes), 4)}

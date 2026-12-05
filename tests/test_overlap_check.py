@@ -261,3 +261,71 @@ def test_run_forced_resumes_and_stops_at_max_cost(monkeypatch, tmp_path):
     seen.clear()
     recs = asyncio.run(oc.run_forced([_row(1), _row(2), _row(3)], "self_check", None, str(out), max_cost=0.5))
     assert seen == [] and len(recs) == 2
+
+
+def _pilot_row(i, ok=True, tok=100, tools=1, tt="science_mc"):
+    r = {**_row(i), "task_type": tt}
+    for rt in oc.FORCED:
+        r.update({f"pilot_{rt}_correct": ok, f"pilot_{rt}_tokens_out": tok, f"pilot_{rt}_tool_calls": tools})
+    return r
+
+
+def test_pool_rows_checks_the_pool_against_the_pilot(monkeypatch):
+    """Checks that the pool must hold 1,450 unique ids, no GPQA, and every pilot question unchanged, and 'task' becomes 'question'.
+    Guards against: labelling a pool whose pilot questions or gold differ from the ones gate 0 checked."""
+    import pytest
+    monkeypatch.setattr(oc, "POOL_SIZE", 3)
+    pool = [{"id": f"mmlupro-{i}", "task": ROW["question"], "task_type": "science_mc", "gold": "C"} for i in (1, 2, 3)]
+    rows = oc.pool_rows(pool, [_pilot_row(1)])
+    assert [r["question"] for r in rows] == [ROW["question"]] * 3
+    with pytest.raises(RuntimeError, match="gold differs"):
+        oc.pool_rows([{**pool[0], "gold": "D"}] + pool[1:], [_pilot_row(1)])
+    with pytest.raises(RuntimeError, match="GPQA"):
+        oc.pool_rows(pool[:2] + [{**pool[2], "source": "gpqa"}], [_pilot_row(1)])
+
+
+def test_check_first_flags_a_forced_code_answer_without_a_tool_round():
+    """Checks that the first answer is flagged when forced_code made no tool round, the provider is not Wafer or the cost is unbilled.
+    Guards against: starting the full run after a first answer that did not go through the tool loop on Wafer."""
+    good = {"route": "forced_code", "final_answer": "C", "providers": ["Wafer"], "cost_source": "billed",
+            "tool_calls": 1, "model_calls": 2, "hit_length": False}
+    assert oc.check_first(good) == []
+    odd = oc.check_first({**good, "tool_calls": 0, "model_calls": 1, "providers": ["Other"], "cost_source": "estimate"})
+    assert len(odd) == 3
+
+
+def test_pilot_agreement_counts_kappa_token_ratio_and_tool_calls():
+    """Checks agreement, Cohen's kappa, the median API/GPU token ratio with its interval, the tool-call ratio and the n<15 flag.
+    Guards against: an agreement table that compares the wrong columns or hides small task types."""
+    pilot = [_pilot_row(i, ok=i % 2 == 0, tok=100) for i in range(20)]
+    recs = [{"id": f"mmlupro-{i}", "route": "forced_code", "correct": i % 2 == 0 if i < 18 else i % 2 == 1,
+             "tokens_out": 200, "tool_calls": 2} for i in range(20)]
+    a = oc.pilot_agreement(recs, pilot, "forced_code")["all"]
+    assert a["n"] == 20 and a["agree"] == 0.9 and a["kappa"] == 0.8
+    assert a["token_ratio_median"] == 2.0 and a["token_ratio_ci"] == [2.0, 2.0] and a["tool_call_ratio"] == 2.0
+    assert "small_n" not in a
+    small = oc.pilot_agreement(recs[:5], pilot, "forced_code")["by_task_type"]["science_mc"]
+    assert small["small_n"] is True
+
+
+def test_run_pool_runs_the_pilot_first_for_every_route_and_caps_the_total(monkeypatch, tmp_path):
+    """Checks the order (pilot questions for all routes, then the rest) and that max_cost caps the total over all routes.
+    Guards against: spending on the remaining pool before the pilot comparison, or a cap applied per route only."""
+    order = []
+
+    async def fake_answer(row, route, cfg=None):
+        order.append((route, row["id"]))
+        return {"id": row["id"], "route": route, "final_answer": "C", "tokens_out": 10, "tool_calls": 0,
+                "cost": 1.0, "cost_source": "billed", "providers": ["Wafer"]}
+    monkeypatch.setattr(oc, "answer_forced", fake_answer)
+    monkeypatch.setattr(oc, "forced_config", lambda route: None)
+    pilot = [_pilot_row(1)]
+    pool = [_row(1), _row(2)]
+    res = asyncio.run(oc.run_pool(pool, pilot, None, str(tmp_path), max_cost=100))
+    assert order == [(rt, "mmlupro-1") for rt in oc.FORCED] + [(rt, "mmlupro-2") for rt in oc.FORCED]
+    assert res["stopped"] is False and res["spent"] == 8.0 and res["pilot_stats"]["forced_code"]["all"]["agree"] == 1.0
+    order.clear()
+    for f in tmp_path.iterdir():
+        f.unlink()
+    res = asyncio.run(oc.run_pool(pool, pilot, None, str(tmp_path), max_cost=3))
+    assert order == [(rt, "mmlupro-1") for rt in oc.FORCED[:3]] and res["stopped"] is True
