@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-138 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+142 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -135,6 +135,10 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_pass_rule_within_spread` | Checks that gaps inside the per-source spread (instructions -4, AIME +3) pass. | a pass rule stricter than the measured run-to-run spread. |
 | `test_pass_rule_fails_outside_spread` | Checks that a GSM8K gap of 2 (allowed 1) fails the route. | a pass rule that lets a real accuracy drop through. |
 | `test_pass_rule_catches_capped_thinking_and_thinking_left_on` | Checks that Deep at half run-03's tokens and Fast with reasoning tokens both fail. | a provider that caps Deep's thinking or ignores the thinking-off switch. |
+| `test_forced_config_is_the_pilots_config_with_only_the_server_moved` | Checks that each forced route keeps its config file's settings and only the server moves (thinking to reasoning.enabled). | an API forced route that differs from the pilot in anything but the provider. |
+| `test_forced_code_first_call_names_python_exec_and_runs_it` | Checks that forced_code's first call names python_exec (thinking on, temperature 0, 32,768 cap) and flotilla runs it. | a forced route whose tool is optional, not executed, or run elsewhere. |
+| `test_self_check_runs_the_check_program_and_stops_on_pass` | Checks that self_check makes a check call forced to python_exec, runs it here and stops on CHECK PASS. | a self-check that is skipped, unforced or judged by the model. |
+| `test_pilot_cost_estimate_from_token_counts` | Checks the cost line: tokens in and out at Wafer's per-million prices. | a cost estimate off by the million or with input and output prices swapped. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 

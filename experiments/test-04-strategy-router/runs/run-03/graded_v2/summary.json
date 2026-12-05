@@ -1,0 +1,80 @@
+{
+ "questions": 1450,
+ "labels": {
+  "fast": 1241,
+  "deep": 68,
+  "tools": 90,
+  "none": 34,
+  "vote_tools": 1,
+  "deep_tools": 9,
+  "vote": 7
+ },
+ "per_strategy": {
+  "fast": {
+   "accuracy": 0.8559,
+   "mean_output_tokens": 2047.2,
+   "mean_wall_seconds": 46.7,
+   "max_wall_seconds": 599.6,
+   "gpu_seconds_job": 3768.4,
+   "accuracy_grader1": 0.8559
+  },
+  "tools": {
+   "accuracy": 0.8848,
+   "mean_output_tokens": 1969.0,
+   "mean_wall_seconds": 70.8,
+   "max_wall_seconds": 1116.2,
+   "gpu_seconds_job": 5809.3,
+   "accuracy_grader1": 0.8841
+  },
+  "deep": {
+   "accuracy": 0.9352,
+   "mean_output_tokens": 4791.1,
+   "mean_wall_seconds": 108.1,
+   "max_wall_seconds": 1334.8,
+   "gpu_seconds_job": 10863.2,
+   "accuracy_grader1": 0.9324
+  },
+  "deep_tools": {
+   "accuracy": 0.9152,
+   "mean_output_tokens": 5278.0,
+   "mean_wall_seconds": 113.9,
+   "max_wall_seconds": 1608.4,
+   "gpu_seconds_job": 17597.6,
+   "accuracy_grader1": 0.9103
+  },
+  "vote": {
+   "accuracy": 0.9531,
+   "mean_output_tokens": 20372.9,
+   "mean_wall_seconds": 550.0,
+   "max_wall_seconds": 3985.4,
+   "gpu_seconds_job": 23751.4,
+   "accuracy_grader1": 0.9503
+  },
+  "vote_tools": {
+   "accuracy": 0.929,
+   "mean_output_tokens": 21540.6,
+   "mean_wall_seconds": 451.5,
+   "max_wall_seconds": 2026.1,
+   "gpu_seconds_job": 29014.4,
+   "accuracy_grader1": 0.9255
+  }
+ },
+ "best_any_strategy": 0.9766,
+ "split": {
+  "train": 1015,
+  "dev": 217,
+  "held_out": 218
+ },
+ "grader": "label_loop grade, 2026-12-05 math format fixes (mixed numbers, degrees, interval after words, pmatrix against lists, bare pi, option letters in \\textbf{(A) } and \\mathrm{(A) \\ 7 })",
+ "labels_grader1": {
+  "fast": 1241,
+  "deep": 68,
+  "tools": 90,
+  "none": 34,
+  "vote_tools": 1,
+  "deep_tools": 9,
+  "vote": 7
+ },
+ "oracle_grader1": 0.9766,
+ "oracle": 0.9766
+}

@@ -130,6 +130,17 @@ def parse_final(text: str) -> tuple[str | None, float | None]:
 
 # ------------------------------------------------------------------ one solver call with tool loop
 
+def openrouter_request(req: dict) -> dict:
+    """The same request with vLLM's thinking switch (extra_body.chat_template_kwargs.enable_thinking, default on) moved
+    to OpenRouter's (extra_body.reasoning.enabled). Servers with thinking_switch "openrouter" use it, so every call a
+    route makes (answer, tool rounds, rule listing, self-check, retry) keeps the thinking setting it has on vLLM
+    (scripts/colab/overlap_check.py, 2026-12-05)."""
+    eb = dict(req.get("extra_body") or {})
+    think = (eb.pop("chat_template_kwargs", None) or {}).get("enable_thinking", True)
+    eb["reasoning"] = {**(eb.get("reasoning") or {}), "enabled": bool(think)}
+    return {**req, "extra_body": eb}
+
+
 async def _create(name: str, srv: dict, client: AsyncOpenAI, msgs: list[dict], cfg: SystemConfig, temperature: float,
                   **extra):
     """One model call. Rate-limit and connection errors are retried with backoff (each try passes before_call,
@@ -137,13 +148,16 @@ async def _create(name: str, srv: dict, client: AsyncOpenAI, msgs: list[dict], c
     from openai import APIConnectionError, APITimeoutError, RateLimitError, InternalServerError
     if srv.get("system_role"):   # e.g. Cohere's compatibility API takes system instructions as role "developer"
         msgs = [{**m, "role": srv["system_role"]} if m["role"] == "system" else m for m in msgs]
+    req = srv.get("request", {})
+    if srv.get("thinking_switch") == "openrouter":
+        req = openrouter_request(req)
     for attempt in range(5):
         if cfg.before_call is not None:
             await cfg.before_call(name)
         try:
             return await client.chat.completions.create(model=srv["model"], messages=msgs, temperature=temperature,
                                                         max_tokens=srv.get("max_tokens", cfg.max_tokens),
-                                                        **srv.get("request", {}), **extra)
+                                                        **req, **extra)
         except (RateLimitError, APIConnectionError, APITimeoutError, InternalServerError):
             if attempt == 4:
                 raise

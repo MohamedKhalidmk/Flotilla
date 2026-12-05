@@ -1,0 +1,21 @@
+{"id": "math-train-algebra-335", "route": "vote", "task_type": "math", "before": false, "after": true, "answer": "All real numbers except x = -2 and x = 2: (-\u221e, -2) \u222a (-2, 2) \u222a (2, \u221e)"}
+{"id": "math-train-counting_and_probability-424", "route": "deep_tools", "task_type": "math", "before": false, "after": true, "answer": "D"}
+{"id": "math-train-counting_and_probability-437", "route": "deep_tools", "task_type": "math", "before": false, "after": true, "answer": "B"}
+{"id": "math-train-counting_and_probability-437", "route": "vote_tools", "task_type": "math", "before": false, "after": true, "answer": "B"}
+{"id": "math-train-counting_and_probability-631", "route": "deep_tools", "task_type": "math", "before": false, "after": true, "answer": "pi/16"}
+{"id": "math-train-geometry-564", "route": "deep_tools", "task_type": "math", "before": false, "after": true, "answer": "B"}
+{"id": "math-train-geometry-564", "route": "vote_tools", "task_type": "math", "before": false, "after": true, "answer": "B"}
+{"id": "math-train-prealgebra-113", "route": "tools", "task_type": "math", "before": false, "after": true, "answer": "129 1/3"}
+{"id": "math-train-prealgebra-113", "route": "deep", "task_type": "math", "before": false, "after": true, "answer": "129 1/3"}
+{"id": "math-train-prealgebra-113", "route": "vote", "task_type": "math", "before": false, "after": true, "answer": "129 1/3"}
+{"id": "math-train-prealgebra-113", "route": "vote_tools", "task_type": "math", "before": false, "after": true, "answer": "129 1/3"}
+{"id": "math-train-precalculus-254", "route": "deep", "task_type": "math", "before": false, "after": true, "answer": "(4, 0)"}
+{"id": "math-train-precalculus-254", "route": "deep_tools", "task_type": "math", "before": false, "after": true, "answer": "(4, 0)"}
+{"id": "math-train-precalculus-254", "route": "vote", "task_type": "math", "before": false, "after": true, "answer": "[4, 0]"}
+{"id": "math-train-precalculus-254", "route": "vote_tools", "task_type": "math", "before": false, "after": true, "answer": "(4, 0)"}
+{"id": "math-train-precalculus-551", "route": "deep", "task_type": "math", "before": false, "after": true, "answer": "[[2, 1], [7, -2]]"}
+{"id": "math-train-precalculus-551", "route": "deep_tools", "task_type": "math", "before": false, "after": true, "answer": "[[2, 1], [7, -2]]"}
+{"id": "math-train-precalculus-686", "route": "deep", "task_type": "math", "before": false, "after": true, "answer": "(6, 235\u00b0)"}
+{"id": "math-train-precalculus-686", "route": "deep_tools", "task_type": "math", "before": false, "after": true, "answer": "(6, 235\u00b0)"}
+{"id": "math-train-precalculus-686", "route": "vote", "task_type": "math", "before": false, "after": true, "answer": "(6, 235\u00b0)"}
+{"id": "math-train-precalculus-686", "route": "vote_tools", "task_type": "math", "before": false, "after": true, "answer": "(6, 235\u00b0)"}

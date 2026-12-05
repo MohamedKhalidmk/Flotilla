@@ -1,4 +1,6 @@
 """scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pass rule, with a fake model call."""
+import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -119,3 +121,87 @@ def test_pass_rule_catches_capped_thinking_and_thinking_left_on():
         x["reasoning_tokens"] = 7 if x["route"] == "fast" else 0
     res = oc.check_pass(recs, rows)
     assert not res["deep"]["checks"]["deep_tokens_ratio"] and not res["fast"]["checks"]["thinking_off"]
+
+
+# ------------------------------------------------------------------ forced routes through flotilla's own system.answer
+
+class _Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+class FakeAsyncClient:
+    """Stands in for AsyncOpenAI: returns scripted replies in order and records every request."""
+    def __init__(self, replies, seen):
+        self.chat = _Obj(completions=_Obj(create=self._create))
+        self.replies, self.seen = replies, seen
+
+    async def _create(self, **kw):
+        self.seen.append(kw)
+        content, calls = self.replies[len(self.seen) - 1]
+        tcs = [_Obj(id=f"c{i}", type="function", function=_Obj(name=n, arguments=json.dumps({"input": a})))
+               for i, (n, a) in enumerate(calls)] or None
+        msg = _Obj(content=content, tool_calls=tcs, reasoning="")
+        return _Obj(choices=[_Obj(message=msg, finish_reason="tool_calls" if tcs else "stop")],
+                    usage=_Obj(prompt_tokens=100, completion_tokens=10))
+
+
+
+def _patch_client(monkeypatch, replies):
+    seen = []
+    monkeypatch.setattr(oc.system, "client_for", lambda srv: FakeAsyncClient(replies, seen))
+    return seen
+
+
+def test_forced_config_is_the_pilots_config_with_only_the_server_moved():
+    """Checks that each forced route keeps its config file's settings and only the server moves (thinking to reasoning.enabled).
+    Guards against: an API forced route that differs from the pilot in anything but the provider."""
+    root = Path(__file__).resolve().parents[1] / "configs" / "systems"
+    for route, think in (("forced_code", True), ("forced_sympy", False), ("forced_rules", False), ("self_check", False)):
+        conf = json.loads((root / f"qwen_strategy_{route}.json").read_text())
+        cfg = oc.forced_config(route)
+        for k in ("forced_tool", "tool_rounds", "self_check_rounds", "constraint_v2", "tools", "n_samples", "max_tokens"):
+            assert getattr(cfg, k) == conf.get(k, getattr(oc.system.SystemConfig, k, None)), (route, k)
+        (name, srv), = cfg.servers.items()
+        assert name == "qwen_w4a16" and srv["native_tools"] is True and srv["model"] == oc.OPENROUTER["model"]
+        req = oc.system.openrouter_request(srv["request"])
+        assert req["extra_body"]["reasoning"] == {"enabled": think}
+        assert "chat_template_kwargs" not in req["extra_body"]
+        assert req["extra_body"]["provider"] == oc.OPENROUTER["provider"]
+
+
+def test_forced_code_first_call_names_python_exec_and_runs_it(monkeypatch):
+    """Checks that forced_code's first call names python_exec (thinking on, temperature 0, 32,768 cap) and flotilla runs it.
+    Guards against: a forced route whose tool is optional, not executed, or run elsewhere."""
+    seen = _patch_client(monkeypatch, [("", [("python_exec", "print('C')")]), ('{"final_answer": "C"}', [])])
+    rec = asyncio.run(oc.answer_forced(ROW, "forced_code"))
+    first, second = seen
+    assert first["tool_choice"] == {"type": "function", "function": {"name": "python_exec"}}
+    assert {t["function"]["name"] for t in first["tools"]} == {"sympy", "python_exec", "constraint_check"}
+    assert first["extra_body"]["reasoning"] == {"enabled": True} and first["temperature"] == 0.0
+    assert first["max_tokens"] == 32768 and first["model"] == oc.OPENROUTER["model"]
+    assert oc.system.forced_tool_note("python_exec") in first["messages"][0]["content"]
+    tool_turn = second["messages"][-1]
+    assert tool_turn["role"] == "tool" and json.loads(tool_turn["content"])["output"] == "C\n"
+    assert "tool_choice" not in second
+    assert rec["final_answer"] == "C" and rec["tool_calls"] == 1 and rec["calls"] == 2 and rec["tokens_out"] == 20
+
+
+def test_self_check_runs_the_check_program_and_stops_on_pass(monkeypatch):
+    """Checks that self_check makes a check call forced to python_exec, runs it here and stops on CHECK PASS.
+    Guards against: a self-check that is skipped, unforced or judged by the model."""
+    seen = _patch_client(monkeypatch, [('{"final_answer": "C"}', []), ("", [("python_exec", "print('CHECK PASS')")])])
+    rec = asyncio.run(oc.answer_forced(ROW, "self_check"))
+    assert len(seen) == 2 and all(k["extra_body"]["reasoning"] == {"enabled": False} for k in seen)
+    assert "tools" not in seen[0] and seen[1]["tool_choice"]["function"]["name"] == "python_exec"
+    assert rec["final_answer"] == "C" and rec["self_check_rounds"] == 1
+    assert rec["trace"]["self_check"][0]["passed"] is True
+
+
+def test_pilot_cost_estimate_from_token_counts():
+    """Checks the cost line: tokens in and out at Wafer's per-million prices.
+    Guards against: a cost estimate off by the million or with input and output prices swapped."""
+    rows = [{f"pilot_{r}_{k}": 1_000_000 for r in oc.FORCED for k in ("tokens_in", "tokens_out")}]
+    est = oc.pilot_cost_estimate(rows)
+    assert est["forced_code"]["usd"] == round(oc.PRICE_PER_M["input"] + oc.PRICE_PER_M["output"], 2)
+    assert est["total_usd"] == round(4 * est["forced_code"]["usd"], 2)

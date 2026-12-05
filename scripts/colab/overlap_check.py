@@ -19,14 +19,30 @@ ground truth as in run-03's graded_pilot labels). Run it from the repo root on t
     rec["correct"] = oc.grade(rows[0], rec["final_answer"], tests)
     print(oc.check_pass(records, rows))                 # the pass rule (PASS_RULE below)
 
+Forced routes (forced_code, forced_sympy, forced_rules, self_check) as the forced-route pilot ran them (2026-11-23):
+Flotilla's own `system.answer` with the pilot's config files (configs/systems/qwen_strategy_<route>.json, the same as
+the pilot's system.resolved.json), the pilot's items (task and task type only) and the pilot's route dict; only the
+server changes (OpenRouter, thinking switch moved to reasoning.enabled by system.openrouter_request). Notebook cell:
+
+    os.environ["OPENROUTER_API_KEY"] = api_key          # read by flotilla.core.system.client_for, never written
+    rows = oc.load_rows("/content/hf/pool/forced_pilot153.parquet")
+    tests = oc.load_lcb_tests("/content/hf/pool/lcb_tests.jsonl.gz", rows)
+    oc.regrade_pilot(rows, tests)                       # gate 0: the pilot's 1,224 stored verdicts reproduce
+    recs = await oc.run_forced(rows, "forced_code", tests, concurrency=8)   # Colab cells allow top-level await
+    print(oc.compare_to_pilot(recs, rows))
+
 This module makes no model call by itself; `openrouter_call` builds the call and `answer_question` uses it.
 """
+import asyncio
 import gzip
 import json
 import statistics
+import time
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from flotilla.core import system
+from flotilla.core.trace import Trace
 from flotilla.routers.label_loop import assert_grader_sane, grade as label_grade
 
 PROMPT_VERSION = "v1"
@@ -238,3 +254,139 @@ def summary_by_source(records: list[dict], rows: list[dict]) -> dict:
         t[(x["route"], s)][1] += bool(by_id[x["id"]][f"run03_{x['route']}_correct"])
         t[(x["route"], s)][2] += 1
     return {f"{k[0]}/{k[1]}": {"api": v[0], "run03": v[1], "n": v[2]} for k, v in sorted(t.items())}
+
+
+# ------------------------------------------------------------------ forced routes (the forced-route pilot, 2026-11-23)
+
+FORCED = ("forced_code", "forced_sympy", "forced_rules", "self_check")
+PILOT_ROUTES = ("fast", "tools", "deep", "deep_tools") + FORCED
+CONFIGS = Path(__file__).resolve().parents[2] / "configs" / "systems"
+# Wafer's price for Qwen3.8-27B FP8 on OpenRouter (USD per million tokens, 2026-12-04), for the cost line only.
+PRICE_PER_M = {"input": 0.06, "output": 1.96}
+
+
+def forced_config(route: str, api_key_env: str = "OPENROUTER_API_KEY") -> system.SystemConfig:
+    """The pilot's SystemConfig for one forced route, read from the repo's config file (identical to the pilot's
+    system.resolved.json apart from the vLLM URL). The one server keeps its name and settings; only where it points
+    changes: OpenRouter's URL and model, the Wafer FP8 pin, the key from the environment, and thinking on or off as
+    the config sets it (chat_template_kwargs.enable_thinking becomes reasoning.enabled on every call)."""
+    if route not in FORCED:
+        raise ValueError(f"{route} is not a forced route: {FORCED}")
+    conf = json.loads((CONFIGS / f"qwen_strategy_{route}.json").read_text())
+    (name, srv), = conf["servers"].items()
+    req = dict(srv.get("request") or {})
+    req["extra_body"] = {**(req.get("extra_body") or {}), "provider": OPENROUTER["provider"]}
+    conf["servers"] = {name: {**srv, "url": OPENROUTER["base_url"], "model": OPENROUTER["model"],
+                              "api_key_env": api_key_env, "thinking_switch": "openrouter", "request": req}}
+    return system.SystemConfig(**{k: v for k, v in conf.items() if k not in ("name", "notes")})
+
+
+def pilot_item(row: dict) -> dict:
+    """What the pilot's items held (forced_tools/items/pilot_pool.jsonl): the task and its type, no options and no
+    public tests (so no public-test check in the verifier and no test-based vote), as in run-03."""
+    return {"item_id": row["id"], "task": row["question"], "task_type": row["task_type"]}
+
+
+def pilot_route(task_type: str) -> dict:
+    """The route dict smalltest passed to system.answer in the pilot (known task type, the legacy decision table)."""
+    from flotilla.legacy.router_a import DEFAULT_TABLE
+    r = DEFAULT_TABLE.get(task_type, DEFAULT_TABLE["general"])
+    return {"router": "known-task-type", "task_type": task_type, "models": r["models"], "tools": r["tools"]}
+
+
+def trace_record(d: dict, route: str) -> dict:
+    """One finished trace as a record: the final answer and what it cost (every call: answer, tool rounds, rule
+    listing, self-check, retry)."""
+    samples = [s for m in d["models"] for s in m["samples"]]
+    ti = sum(s["tokens_in"] for s in samples)
+    to = sum(s["tokens_out"] for s in samples)
+    errors = [s["text"][:300] for s in samples if str(s["text"]).startswith("ERROR")]
+    return {"id": d["item_id"], "route": route, "final_answer": d["final_answer"], "tokens_in": ti, "tokens_out": to,
+            "model_calls": len(samples), "calls": len(d["call_log"]), "tool_calls": len(d["tools"]),
+            "hit_length": any(c.get("finish_reason") == "length" for c in d["call_log"]),
+            "verifier_verdict": (d.get("verifier") or {}).get("verdict"), "self_check_rounds": len(d["self_check"]),
+            "wall_seconds": d["wall_seconds"], "errors": errors,
+            "cost_estimate": round(ti / 1e6 * PRICE_PER_M["input"] + to / 1e6 * PRICE_PER_M["output"], 6),
+            "trace": d}
+
+
+async def answer_forced(row: dict, route: str, cfg: system.SystemConfig | None = None) -> dict:
+    """One question on one forced route, through flotilla.core.system.answer exactly as the pilot ran it."""
+    cfg = cfg or forced_config(route)
+    tr = Trace(run_id=f"api-{route}", protocol_version=cfg.protocol_version,
+               prompt_versions={"solver": cfg.prompt_version, "verifier": cfg.verifier_version},
+               benchmark="pilot_pool", item_id=row["id"], split="dev")
+    await system.answer(pilot_item(row), pilot_route(row["task_type"]), cfg, tr)
+    return trace_record(tr.finish(), route)
+
+
+async def run_forced(rows: list[dict], route: str, tests: dict | None = None, concurrency: int = 8,
+                     max_cost: float | None = None) -> list[dict]:
+    """Every row on one forced route, graded as the pilot labels are (label_loop.grade). An exception on one question
+    is recorded on it (final_answer None) and the rest go on. max_cost: stop starting new questions once the
+    estimated spend of finished ones reaches it."""
+    cfg = forced_config(route)
+    sem, out, spent = asyncio.Semaphore(concurrency), [], [0.0]
+
+    async def one(r: dict) -> None:
+        async with sem:
+            if max_cost is not None and spent[0] >= max_cost:
+                return
+            t0 = time.time()
+            try:
+                rec = await answer_forced(r, route, cfg)
+            except Exception as e:  # noqa: BLE001 - keep going; the record says why
+                rec = {"id": r["id"], "route": route, "final_answer": None, "errors": [f"{type(e).__name__}: {e}"[:300]],
+                       "tokens_in": 0, "tokens_out": 0, "hit_length": False, "cost_estimate": 0.0,
+                       "wall_seconds": round(time.time() - t0, 3)}
+            rec["correct"] = grade(r, rec["final_answer"], tests)
+            spent[0] += rec["cost_estimate"]
+            out.append(rec)
+    await asyncio.gather(*(one(r) for r in rows))
+    return out
+
+
+def regrade_pilot(rows: list[dict], tests: dict | None = None) -> int:
+    """Gate 0 for forced_pilot153: the grader sanity cases, then the pilot's stored answers on all 8 routes regraded
+    here must give the stored (regraded 2026-12-05) verdicts. Raises on any difference; returns the count checked."""
+    assert_grader_sane()
+    bad = []
+    for r in rows:
+        for route in PILOT_ROUTES:
+            got = grade(r, r[f"pilot_{route}_answer"], tests)
+            if got is not bool(r[f"pilot_{route}_correct"]):
+                bad.append(f"{r['id']} {route}: pilot {r[f'pilot_{route}_correct']}, here {got}")
+    if bad:
+        raise RuntimeError("regrade differs from the pilot; fix the environment before any API call:\n  " + "\n  ".join(bad))
+    return len(PILOT_ROUTES) * len(rows)
+
+
+def compare_to_pilot(records: list[dict], rows: list[dict]) -> dict:
+    """Right answers per route and source, API against the pilot, with tokens and the estimated cost."""
+    by_id = {r["id"]: r for r in rows}
+    t = defaultdict(lambda: {"api": 0, "pilot": 0, "n": 0})
+    tok = defaultdict(lambda: {"api_tokens_out": 0, "pilot_tokens_out": 0, "cost_estimate": 0.0, "errors": 0})
+    for x in records:
+        row, rt = by_id[x["id"]], x["route"]
+        for key in (f"{rt}/{row['source']}", f"{rt}/all"):
+            t[key]["api"] += bool(x["correct"])
+            t[key]["pilot"] += bool(row[f"pilot_{rt}_correct"])
+            t[key]["n"] += 1
+        tok[rt]["api_tokens_out"] += x.get("tokens_out") or 0
+        tok[rt]["pilot_tokens_out"] += row[f"pilot_{rt}_tokens_out"] or 0
+        tok[rt]["cost_estimate"] = round(tok[rt]["cost_estimate"] + (x.get("cost_estimate") or 0), 4)
+        tok[rt]["errors"] += bool(x.get("errors"))
+    return {"right": dict(sorted(t.items())), "tokens": dict(tok)}
+
+
+def pilot_cost_estimate(rows: list[dict], routes=FORCED) -> dict:
+    """Estimated API cost per route on these rows from the pilot's own token counts (every call it made) at
+    PRICE_PER_M; no model call."""
+    out = {}
+    for rt in routes:
+        ti = sum(r[f"pilot_{rt}_tokens_in"] or 0 for r in rows)
+        to = sum(r[f"pilot_{rt}_tokens_out"] or 0 for r in rows)
+        out[rt] = {"tokens_in": ti, "tokens_out": to,
+                   "usd": round(ti / 1e6 * PRICE_PER_M["input"] + to / 1e6 * PRICE_PER_M["output"], 2)}
+    out["total_usd"] = round(sum(v["usd"] for v in out.values()), 2)
+    return out

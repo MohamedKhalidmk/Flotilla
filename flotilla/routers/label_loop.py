@@ -35,9 +35,67 @@ def _plain(s: str) -> str:
 def _options(task: str) -> dict:
     """Lettered options in a math question: 'A. 0.10' lines or '\\textbf{(A)}\\ expr \\qquad' runs."""
     out = {m.group(1): m.group(2).strip() for m in re.finditer(r"^\s*\(?([A-E])[.)]\s+(.+)$", task, re.M)}
-    for m in re.finditer(r"\\textbf\{\(([A-E])\)\}\\?\s*(.+?)(?=\\qquad|\\textbf\{\(|\$|$)", task, re.S):
+    for m in re.finditer(r"\\textbf\{\(([A-E])\)\s*\}\\?\s*(.+?)(?=\\qquad|\\textbf\{\(|\$|$)", task, re.S):
         out.setdefault(m.group(1), m.group(2).strip())
+    for m in re.finditer(r"\\mathrm\{\s*\(([A-E])\)\s*(?:\\\s)?\s*(.+?)\s*\}\s*(?=\\qquad|\$|$)", task, re.S):
+        out.setdefault(m.group(1), m.group(2).strip())   # '\textbf{(A) } 477' and '\mathrm{(A) \ 7 }' (2026-12-05)
     return out
+
+
+_DEG = re.compile(r"\^\s*\{?\\circ\}?|°|\\degree")
+
+
+def _canon(s: str) -> str:
+    """Forms the math checker misses (2026-12-05 sweep of run-03 and the forced pilot): degree marks (235° against
+    235^\\circ), mixed numbers (129 1/3 and 129\\frac{1}{3} both mean 129 + 1/3) and a bare pi."""
+    s = _DEG.sub("", s)
+    s = re.sub(r"(?<![\d.])(\d+)\s*\\[dt]?frac\{(\d+)\}\{(\d+)\}", r"(\1+\\frac{\2}{\3})", s)
+    s = re.sub(r"(?<![\d./])(\d+)\s+(\d+)\s*/\s*(\d+)(?![\d./])", r"(\1+\2/\3)", s)
+    return re.sub(r"(?<![\\A-Za-z])pi(?![A-Za-z])", r"\\pi", s)
+
+
+def _same(a: str, g: str) -> bool:
+    pa, pg = _plain(a), _plain(g)
+    return bool(pa) and (pa == pg or tools.sympy_check(a, g)["ok"])
+
+
+def _entries(s: str):
+    """A vector or matrix as rows of entry strings: pmatrix or bmatrix, [[a, b], [c, d]], (a, b) or [a, b]. A column
+    or a row comes back as one flat list, so a column-vector gold matches a tuple answer."""
+    s = s.strip().rstrip(".").replace("\\left", "").replace("\\right", "").strip()
+    m = re.search(r"\\begin\{[pb]matrix\}(.*?)\\end\{[pb]matrix\}", s, re.S)
+    if m:
+        rows = [[c.strip() for c in r.split("&")] for r in re.split(r"\\\\", m.group(1)) if r.strip()]
+    elif re.fullmatch(r"\[\s*\[.*\]\s*\]", s, re.S):
+        rows = [[c.strip() for c in r.split(",")] for r in re.findall(r"\[([^\[\]]*)\]", s)]
+    elif re.fullmatch(r"[(\[][^()\[\]]*[)\]]", s, re.S):
+        rows = [[c.strip() for c in s[1:-1].split(",")]]
+    else:
+        return None
+    if not rows or any(len(r) != len(rows[0]) for r in rows):
+        return None
+    return [c for r in rows for c in r] if len(rows) == 1 or len(rows[0]) == 1 else rows
+
+
+def _matrix_match(answer: str, gold: str) -> bool:
+    """A pmatrix gold against a list or tuple answer, entry by entry (2026-12-05: (4, 0) and [[2, 1], [7, -2]])."""
+    if "matrix" not in gold:
+        return False
+    a, g = _entries(answer), _entries(gold)
+    if a is None or g is None or len(a) != len(g) or isinstance(a[0], list) != isinstance(g[0], list):
+        return False
+    if isinstance(g[0], list):
+        return all(len(x) == len(y) and all(map(_same, x, y)) for x, y in zip(a, g))
+    return all(map(_same, a, g))
+
+
+def _interval_tail(answer: str, gold: str) -> bool:
+    """An interval gold against an answer that states it in words first ('All real numbers except ...: (-inf, -2) U
+    ...'): the interval at the end of the answer is graded (2026-12-05)."""
+    if "\\infty" not in gold and "\\cup" not in gold:
+        return False
+    m = re.search(r"[(\[][^:]*[)\]]\s*\.?\s*$", answer.split(":")[-1])
+    return bool(m) and _same(_canon(m.group(0)), _canon(gold))
 
 
 def math_format_match(task: str, answer: str, gold: str) -> bool:
@@ -55,7 +113,10 @@ def math_format_match(task: str, answer: str, gold: str) -> bool:
     if len(a) == 1 and a in opts:
         v = opts[a]
         return _plain(v) == _plain(gold) or tools.sympy_check(v, gold)["ok"]
-    return False
+    ca, cg = _canon(answer), _canon(gold)   # 2026-12-05 sweep: these only ever turn a wrong verdict right
+    if (ca, cg) != (answer, gold) and _same(ca, cg):
+        return True
+    return _matrix_match(ca, cg) or _interval_tail(answer, gold)
 
 
 def grade(item: dict, answer: str | None) -> bool:
@@ -91,6 +152,27 @@ SANITY_CASES = [
     ({"task_type": "math", "task": "x", "gold": "35"}, "35", True),
     ({"task_type": "math", "task": "x", "gold": "\\frac{7}{24}"}, "7/25", False),
     ({"task_type": "math", "task": "x", "gold": "35"}, "36", False),
+    # 2026-12-05 sweep of run-03 and the forced pilot: each form below was graded wrong before the fix
+    ({"task_type": "math", "task": "x", "gold": "129\\frac{1}{3}"}, "129 1/3", True),          # mixed number
+    ({"task_type": "math", "task": "x", "gold": "129\\frac{1}{3}"}, "101 1/3", False),
+    ({"task_type": "math", "task": "x", "gold": "(6,235^\\circ)"}, "(6, 235°)", True),         # degrees
+    ({"task_type": "math", "task": "x", "gold": "(6,235^\\circ)"}, "(6, 225°)", False),
+    ({"task_type": "math", "task": "x", "gold": "(-\\infty,-2)\\cup(-2, 2)\\cup(2,\\infty)"},
+     "All real numbers except x = -2 and x = 2: (-∞, -2) ∪ (-2, 2) ∪ (2, ∞)", True),           # interval after words
+    ({"task_type": "math", "task": "x", "gold": "(-\\infty,-2)\\cup(-2, 2)\\cup(2,\\infty)"},
+     "All real numbers except x = 2: (-∞, 2) ∪ (2, ∞)", False),
+    ({"task_type": "math", "task": "x", "gold": "\\begin{pmatrix} 4 \\\\ 0 \\end{pmatrix}"}, "[4, 0]", True),  # pmatrix
+    ({"task_type": "math", "task": "x", "gold": "\\begin{pmatrix} 4 \\\\ 0 \\end{pmatrix}"}, "(0, 4)", False),
+    ({"task_type": "math", "task": "x", "gold": "\\begin{pmatrix} 2 & 1 \\\\ 7 & -2 \\end{pmatrix}"},
+     "[[2, 1], [7, -2]]", True),
+    ({"task_type": "math", "task": "x", "gold": "\\begin{pmatrix} 2 & 1 \\\\ 7 & -2 \\end{pmatrix}"},
+     "[[2, 7], [1, -2]]", False),
+    ({"task_type": "math", "task": "x", "gold": "\\frac{\\pi}{16}"}, "pi/16", True),                # bare pi
+    ({"task_type": "math", "task": "x", "gold": "\\frac{\\pi}{16}"}, "pi/8", False),
+    ({"task_type": "math", "task": "Pick.\n$\\textbf{(A) } 477 \\qquad \\textbf{(B) } 557$", "gold": "557"}, "B", True),
+    ({"task_type": "math", "task": "Pick.\n$\\textbf{(A) } 477 \\qquad \\textbf{(B) } 557$", "gold": "557"}, "A", False),
+    ({"task_type": "math", "task": "Pick.\n$\\mathrm{(A) \\ 7 } \\qquad \\mathrm{(B) \\ 8 }$", "gold": "8"}, "B", True),
+    ({"task_type": "math", "task": "Pick.\n$\\mathrm{(A) \\ 7 } \\qquad \\mathrm{(B) \\ 8 }$", "gold": "8"}, "A", False),
     ({"task_type": "science_mc", "task": "x", "gold": "B"}, "B", True),
     ({"task_type": "science_mc", "task": "x", "gold": "B"}, "C", False),
     ({"task_type": "instruction", "task": "x", "ground_truth": {"func_name": "validate_lowercase"}}, "all lower case here", True),
