@@ -1,0 +1,234 @@
+{
+ "tools": {
+  "questions": 1450,
+  "tool_calls": 2984,
+  "per_q": 2.06,
+  "failed": 242,
+  "by_tool": {
+   "constraint_check": {
+    "calls": 692,
+    "per_q": 0.48,
+    "questions_using": 555,
+    "failed": 30,
+    "mean_input_chars": 119,
+    "input_complete": 591
+   },
+   "final_answer": {
+    "calls": 3,
+    "per_q": 0.0,
+    "questions_using": 3,
+    "failed": 3,
+    "mean_input_chars": 0,
+    "input_complete": 3
+   },
+   "python_exec": {
+    "calls": 1813,
+    "per_q": 1.25,
+    "questions_using": 1186,
+    "failed": 178,
+    "mean_input_chars": 334,
+    "input_complete": 1055
+   },
+   "sympy": {
+    "calls": 476,
+    "per_q": 0.33,
+    "questions_using": 443,
+    "failed": 31,
+    "mean_input_chars": 87,
+    "input_complete": 450
+   }
+  }
+ },
+ "deep_tools": {
+  "questions": 1450,
+  "tool_calls": 3361,
+  "per_q": 2.32,
+  "failed": 261,
+  "by_tool": {
+   "constraint_check": {
+    "calls": 664,
+    "per_q": 0.46,
+    "questions_using": 435,
+    "failed": 17,
+    "mean_input_chars": 181,
+    "input_complete": 514
+   },
+   "python_exec": {
+    "calls": 1752,
+    "per_q": 1.21,
+    "questions_using": 1234,
+    "failed": 143,
+    "mean_input_chars": 308,
+    "input_complete": 1110
+   },
+   "sympy": {
+    "calls": 945,
+    "per_q": 0.65,
+    "questions_using": 694,
+    "failed": 101,
+    "mean_input_chars": 54,
+    "input_complete": 928
+   }
+  }
+ },
+ "vote_tools": {
+  "questions": 1450,
+  "tool_calls": 16275,
+  "per_q": 11.22,
+  "failed": 1440,
+  "by_tool": {
+   "constraint_check": {
+    "calls": 3175,
+    "per_q": 2.19,
+    "questions_using": 945,
+    "failed": 85,
+    "mean_input_chars": 162,
+    "input_complete": 2570
+   },
+   "final_answer": {
+    "calls": 1,
+    "per_q": 0.0,
+    "questions_using": 1,
+    "failed": 1,
+    "mean_input_chars": 0,
+    "input_complete": 1
+   },
+   "python_exec": {
+    "calls": 8515,
+    "per_q": 5.87,
+    "questions_using": 1352,
+    "failed": 776,
+    "mean_input_chars": 304,
+    "input_complete": 5475
+   },
+   "sympy": {
+    "calls": 4584,
+    "per_q": 3.16,
+    "questions_using": 968,
+    "failed": 578,
+    "mean_input_chars": 58,
+    "input_complete": 4514
+   }
+  }
+ },
+ "forced_code": {
+  "questions": 153,
+  "tool_calls": 513,
+  "per_q": 3.35,
+  "failed": 127,
+  "by_tool": {
+   "constraint_check": {
+    "calls": 187,
+    "per_q": 1.22,
+    "questions_using": 51,
+    "failed": 98,
+    "mean_input_chars": 147,
+    "input_complete": 148
+   },
+   "python_exec": {
+    "calls": 318,
+    "per_q": 2.08,
+    "questions_using": 153,
+    "failed": 29,
+    "mean_input_chars": 374,
+    "input_complete": 152
+   },
+   "sympy": {
+    "calls": 8,
+    "per_q": 0.05,
+    "questions_using": 6,
+    "failed": 0,
+    "mean_input_chars": 92,
+    "input_complete": 8
+   }
+  }
+ },
+ "forced_sympy": {
+  "questions": 153,
+  "tool_calls": 521,
+  "per_q": 3.41,
+  "failed": 64,
+  "by_tool": {
+   "constraint_check": {
+    "calls": 81,
+    "per_q": 0.53,
+    "questions_using": 46,
+    "failed": 30,
+    "mean_input_chars": 148,
+    "input_complete": 64
+   },
+   "python_exec": {
+    "calls": 169,
+    "per_q": 1.1,
+    "questions_using": 117,
+    "failed": 13,
+    "mean_input_chars": 293,
+    "input_complete": 110
+   },
+   "sympy": {
+    "calls": 271,
+    "per_q": 1.77,
+    "questions_using": 153,
+    "failed": 21,
+    "mean_input_chars": 44,
+    "input_complete": 269
+   }
+  }
+ },
+ "forced_rules": {
+  "questions": 153,
+  "tool_calls": 499,
+  "per_q": 3.26,
+  "failed": 158,
+  "by_tool": {
+   "constraint_check": {
+    "calls": 327,
+    "per_q": 2.14,
+    "questions_using": 153,
+    "failed": 136,
+    "mean_input_chars": 92,
+    "input_complete": 289
+   },
+   "final_answer": {
+    "calls": 1,
+    "per_q": 0.01,
+    "questions_using": 1,
+    "failed": 1,
+    "mean_input_chars": 0,
+    "input_complete": 1
+   },
+   "python_exec": {
+    "calls": 132,
+    "per_q": 0.86,
+    "questions_using": 97,
+    "failed": 15,
+    "mean_input_chars": 313,
+    "input_complete": 75
+   },
+   "sympy": {
+    "calls": 39,
+    "per_q": 0.25,
+    "questions_using": 35,
+    "failed": 6,
+    "mean_input_chars": 17,
+    "input_complete": 39
+   }
+  }
+ },
+ "self_check": {
+  "questions": 153,
+  "tool_calls": 167,
+  "per_q": 1.09,
+  "failed": 10,
+  "by_tool": {
+   "python_exec": {
+    "calls": 167,
+    "per_q": 1.09,
+    "questions_using": 140,
+    "failed": 10,
+    "mean_input_chars": 402,
+    "input_complete": 63
+   }
+  }
+ }
+}
