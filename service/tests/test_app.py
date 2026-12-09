@@ -2,6 +2,7 @@
 http_client: no network, no GPU, nothing outside this repo."""
 import importlib
 
+import httpx
 import pytest
 
 pytest.importorskip("fastapi")   # the service's own requirements; the research venvs may not have them
@@ -34,6 +35,39 @@ def test_answer_routes_deep_and_reads_final_answer(api):
     assert r.status_code == 200
     d = r.json()
     assert d["route"] == "deep" and d["answer"] == "42" and d["tokens_out"] == 12 and d["seconds"] >= 0
+
+
+@pytest.fixture
+def api_down(monkeypatch):
+    """The service with Qwen unreachable: every request to it fails to connect (no retry, so no wait)."""
+    def refuse(request):
+        raise httpx.ConnectError("connection refused", request=request)
+    qwen = OpenAI(base_url="http://fake-qwen/v1", api_key="none", max_retries=0,
+                  http_client=httpx.Client(transport=httpx.MockTransport(refuse)))
+    monkeypatch.setattr(svc, "client", qwen)
+    return TestClient(svc.app)
+
+
+def test_answer_is_503_when_qwen_is_unreachable(api_down):
+    """Checks that /answer returns 503 "Qwen unavailable" when Qwen cannot be reached.
+    Guards against: a 500 traceback sent to the caller when the model server is down."""
+    r = api_down.post("/answer", json={"question": "What is six times seven?"})
+    assert r.status_code == 503 and r.json() == {"detail": "Qwen unavailable"}
+
+
+def test_ready_is_503_without_qwen_while_health_stays_ok(api_down):
+    """Checks that /ready is 503 when Qwen cannot be reached, while /health stays 200.
+    Guards against: a health check that reports ready when no model can answer."""
+    r = api_down.get("/ready")
+    assert r.status_code == 503 and r.json() == {"detail": "Qwen unavailable"}
+    assert api_down.get("/health").status_code == 200
+
+
+def test_ready_is_200_with_qwen_up(api):
+    """Checks that /ready answers 200 when Qwen's /v1/models answers.
+    Guards against: a readiness check that never turns ready."""
+    r = api.get("/ready")
+    assert r.status_code == 200 and r.json() == {"ready": True}
 
 
 def test_model_name_comes_from_qwen_model(monkeypatch):

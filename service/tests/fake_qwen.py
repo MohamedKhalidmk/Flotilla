@@ -5,6 +5,11 @@ app = FastAPI()
 received: list[dict] = []   # every request body, for tests
 
 
+@app.get("/v1/models")
+def models():
+    return {"object": "list", "data": [{"id": "qwen", "object": "model", "owned_by": "fake"}]}
+
+
 @app.post("/v1/chat/completions")
 def chat(body: dict):
     received.append(body)
