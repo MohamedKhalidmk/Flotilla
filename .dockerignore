@@ -1,0 +1,6 @@
+# Only the service goes into the image: no research code, data, keys or .git.
+*
+!service/
+service/tests/
+**/__pycache__/
+**/*.pyc
