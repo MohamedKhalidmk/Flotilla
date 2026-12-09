@@ -27,7 +27,7 @@ was written down **before** the scored run that decided it, so nothing is tuned 
 |---|---|
 | **Model** | Qwen3.8-27B, 4-bit (W4A16, ours), text and images |
 | **Small-test mean** | [**0.877**](experiments/test-02-model-small-test/table.csv) over 11 benchmarks |
-| **Routes** | Fast, Tools, Deep, Vote, Memory (GRAFT), and combinations |
+| **Routes** | Fast, Tools, Deep, Vote, Memory (GRAFT memory, code coming with the paper), and combinations |
 | **Now** | Route labels done (1,450 questions, fixed graders); GRAFT Memory routes, then the routers |
 | **Dropped** | Command A+ (rule 4.2), gpt-oss-20b (router gain under 1 point) |
 
