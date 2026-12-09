@@ -86,6 +86,23 @@ def test_model_name_comes_from_qwen_model(monkeypatch):
         importlib.reload(svc)
 
 
+def test_metrics_count_requests_latency_and_routes(api):
+    """Checks that /metrics reports the request count, the latency histogram and the route picked, by path.
+    Guards against: a dashboard with no data because /answer is not counted or the route label is missing."""
+    def value(text, name):
+        line = next((l for l in text.splitlines() if l.startswith(name + " ")), None)
+        return float(line.split()[-1]) if line else 0.0
+    before = api.get("/metrics").text
+    api.post("/answer", json={"question": "What is six times seven?"})
+    r = api.get("/metrics")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    after = r.text
+    for name in ('flotilla_requests_total{path="/answer",status="200"}', 'flotilla_route_total{route="deep"}',
+                 'flotilla_request_seconds_count{path="/answer"}'):
+        assert value(after, name) == value(before, name) + 1, name
+    assert 'path="/metrics"' not in after
+
+
 def test_final_answer_falls_back_to_raw_text():
     """Checks that a reply with no JSON block comes back as its own text, and the last final_answer block wins.
     Guards against: an empty answer when the model skips the JSON."""
