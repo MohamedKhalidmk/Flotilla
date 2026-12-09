@@ -2,10 +2,12 @@
 from fastapi import FastAPI
 
 app = FastAPI()
+received: list[dict] = []   # every request body, for tests
 
 
 @app.post("/v1/chat/completions")
 def chat(body: dict):
+    received.append(body)
     question = body["messages"][-1]["content"]
     text = 'Thinking... {"final_answer": "42", "confidence": 0.9}'
     return {

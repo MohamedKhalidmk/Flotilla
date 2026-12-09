@@ -13,7 +13,7 @@ from openai import OpenAI
 from service.schemas import AnswerIn, AnswerOut
 
 QWEN_URL = os.environ.get("QWEN_URL", "http://localhost:8001/v1")
-MODEL = "qwen"   # the served model name; the fake answers to any name
+MODEL = os.environ.get("QWEN_MODEL", "qwen")   # the served model name (vLLM --served-model-name)
 
 app = FastAPI(title="Flotilla")
 client = OpenAI(base_url=QWEN_URL, api_key="none")
