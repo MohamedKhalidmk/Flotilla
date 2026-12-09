@@ -1,0 +1,42 @@
+# CI for the Flotilla API (service/ only; the research suite is not run here).
+name: ci
+
+on:                                   # when this runs
+  push:                               # every push, on any branch
+  pull_request:                       # and every pull request
+
+jobs:
+  service:
+    runs-on: ubuntu-latest            # a fresh Linux machine from GitHub for each run
+    permissions:
+      contents: read                  # read the repo
+      packages: write                 # push images to ghcr.io (used only on main)
+    steps:
+      - uses: actions/checkout@v4     # get the code at the commit being tested
+
+      - uses: actions/setup-python@v5 # install Python 3.12, the same as the Docker image
+        with:
+          python-version: "3.12"
+
+      - name: Install the service's requirements   # the pinned versions from service/requirements.txt
+        run: pip install -r service/requirements.txt
+
+      - name: Service tests                        # only service/tests, against the local fake Qwen
+        run: python -m pytest -v service/tests
+
+      - name: Build the image                      # the same Dockerfile you build locally
+        run: docker build -t flotilla-api .
+
+      - name: Log in to ghcr.io                    # main only: GitHub's built-in token, no stored secret
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Tag and push the image               # main only: :<short sha> and :latest (new packages start private)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          IMAGE=ghcr.io/mohamedkhalidmk/flotilla-api
+          SHORT=${GITHUB_SHA::7}
+          docker tag flotilla-api "$IMAGE:$SHORT"
+          docker tag flotilla-api "$IMAGE:latest"
+          docker push "$IMAGE:$SHORT"
+          docker push "$IMAGE:latest"
