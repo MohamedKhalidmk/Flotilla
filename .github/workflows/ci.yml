@@ -4,6 +4,7 @@ name: ci
 on:                                   # when this runs
   push:                               # every push, on any branch
   pull_request:                       # and every pull request
+  workflow_dispatch:                  # by hand (Actions tab): also publishes the image and asks for a deploy
 
 jobs:
   service:
@@ -27,12 +28,12 @@ jobs:
       - name: Build the image                      # the same Dockerfile you build locally
         run: docker build -t flotilla-api .
 
-      - name: Log in to ghcr.io                    # main only: GitHub's built-in token, no stored secret
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Log in to ghcr.io                    # main or a manual run: GitHub's built-in token, no stored secret
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Tag and push the image               # main only: :<short sha> and :latest (new packages start private)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Tag and push the image               # main or a manual run: :<short sha> and :latest
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: |
           IMAGE=ghcr.io/mohamedkhalidmk/flotilla-api
           SHORT=${GITHUB_SHA::7}
@@ -40,3 +41,14 @@ jobs:
           docker tag flotilla-api "$IMAGE:latest"
           docker push "$IMAGE:$SHORT"
           docker push "$IMAGE:latest"
+
+      - name: Ask flotilla-deploy to deploy it     # main or a manual run: repository_dispatch "new-image" with the tag
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}   # a fine-grained token you create (flotilla-deploy, Contents: write)
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::warning::DEPLOY_DISPATCH_TOKEN is not set; no deploy requested"; exit 0; fi
+          curl -sf -X POST https://api.github.com/repos/MohamedKhalidmk/flotilla-deploy/dispatches \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            -d "{\"event_type\": \"new-image\", \"client_payload\": {\"tag\": \"${GITHUB_SHA::7}\"}}"
+          echo "asked flotilla-deploy to deploy flotilla-api:${GITHUB_SHA::7}"
