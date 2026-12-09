@@ -3,7 +3,7 @@
 A FastAPI front for Flotilla. First version: every question takes the Deep route on one Qwen server.
 
 - `GET /health` returns `{"ok": true}` while the process is alive; `GET /ready` returns 200 only if Qwen's `/v1/models`
-  answers, else 503. `/answer` returns 503 `{"detail": "Qwen unavailable"}` if Qwen cannot be reached (60 s timeout).
+  answers, else 503. `GET /metrics`: Prometheus text (requests, latency, route picked). `/answer` returns 503 `{"detail": "Qwen unavailable"}` if Qwen cannot be reached (60 s timeout).
 - `POST /answer` takes `{"question": str, "task_type": "math" | "code" | "instruction" | "mc" | null}` and returns
   `{"route": str, "answer": str, "tokens_out": int, "seconds": float}`.
 
