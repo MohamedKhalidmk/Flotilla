@@ -951,3 +951,36 @@ def build_cost_labels(out_dir: str, route_set: str = "router_7", router_table: s
         print(f"oracle, {label}: {o['right']}/{o['of']} ({o['oracle_pct']}%), cheapest-correct mean cost "
               f"{o['mean_cost_s']} s")
     return out
+
+
+# ------------------------------------------------------------------ supervised route picker v1 (2026-12-11)
+def race_routers(out_dir: str, table: str | None = None, kinds=("mlp", "lr", "tabpfn"), save: bool = True, **kw) -> dict:
+    """flotilla/routers/route_picker.race on router_train_7.parquet in out_dir (or table): pool questions and test300
+    from the private HF datasets, question embeddings cached in <out_dir>/embeddings/ (keyed by encoder and ids).
+    Saves the chosen router to <out_dir>/router_7_<kind>/ (heads.joblib, router.json) unless save=False.
+    TabPFN needs TABPFN_TOKEN (Colab secret "tf"); without it, that model is skipped. Returns race's result."""
+    import hashlib
+    import numpy as np
+    import pandas as pd
+    from huggingface_hub import hf_hub_download
+    from flotilla.routers import route_picker as rp
+    t = pd.read_parquet(table or str(Path(out_dir) / "router_train_7.parquet"))
+    get = lambda repo, f: hf_hub_download(f"mohamedkhaledmk7/{repo}", f, repo_type="dataset")
+    texts = {r["id"]: r.get("question", r.get("task")) for r in load_rows(get("flotilla-pool", "pool_1450.parquet"))}
+    pilot153 = json.load(open(get("flotilla-pool", "forced500_ids.json")))["pilot_153"]
+    test = rp.test300_ids(get("flotilla-router-data", "router_table.parquet"), pilot153)
+    enc = kw.pop("encoder", rp.ENCODER)
+    ids = list(t["id"])
+    key = hashlib.sha256(("\n".join(ids) + enc).encode()).hexdigest()[:12]
+    cache = Path(out_dir) / "embeddings" / f"{enc.replace('/', '_')}-{key}.npy"
+    if cache.exists():
+        X = np.load(cache)
+    else:
+        X = rp.embed_texts([texts[i] for i in ids], enc)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        np.save(cache, X)
+    res = rp.race(t, texts, test, kinds=kinds, X_by_id=dict(zip(ids, X)), encoder=enc, **kw)
+    if save:
+        d = rp.save_router(res["router"], str(Path(out_dir) / f"router_7_{res['chosen']}"))
+        print(f"saved the chosen router ({res['chosen']}, lam {res['router'].meta['lam']}) to {d}")
+    return res

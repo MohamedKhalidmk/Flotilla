@@ -58,7 +58,7 @@ the source's licence file or dataset card (to do before any publication).
 | `llm-compressor` | vLLM project llm-compressor 0.15.0 with compressed-tensors 0.20.1 | https://github.com/vllm-project/llm-compressor | Apache-2.0 | `flotilla/core/quantize.py`; F01-F04 |
 | `math-verify` | Hugging Face Math-Verify, with sympy and latex2sympy2_extended | https://github.com/huggingface/Math-Verify | check | `flotilla/core/tools.py`, `flotilla/research/eval_math500.py`, `flotilla/core/scoring.py` |
 | `sympy` | SymPy | https://www.sympy.org | BSD-3-Clause | `flotilla/core/tools.py` (the sympy tool) |
-| `scikit-learn` | scikit-learn | https://scikit-learn.org | BSD-3-Clause | `flotilla/legacy/router_b_lite.py`, `flotilla/routers/strategy_router.py`; F14, F26, F31 |
+| `scikit-learn` | scikit-learn | https://scikit-learn.org | BSD-3-Clause | `flotilla/legacy/router_b_lite.py`, `flotilla/routers/strategy_router.py`, `flotilla/routers/route_picker.py`; F14, F26, F31 |
 | `anthropic-sdk` | anthropic Python SDK 2.1.0 | https://github.com/anthropics/anthropic-sdk-python | MIT | `flotilla/memory/memory_route.py` (Haiku judge) |
 | `openai-sdk` | openai Python SDK | https://github.com/openai/openai-python | Apache-2.0 | `flotilla/core/system.py` (every solver call) |
 | `semantic-router` | vLLM Semantic Router v0.4.0 and its vela3 encoder | https://github.com/vllm-project/semantic-router | Apache-2.0 (notes) | `flotilla/legacy/router_a.py`, `scripts/trillium/pull_router_image.sh`; F12, S123 |
@@ -76,7 +76,8 @@ the source's licence file or dataset card (to do before any publication).
 | `claude-haiku` | Anthropic Claude Haiku 5.5 (API) | https://www.anthropic.com | Anthropic commercial terms | LongMemEval judge: S132-S141, S159-S170; reasoning-error sub-types (`flotilla/research/error_subtypes.py`) |
 | `claude-sonnet` | Anthropic Claude Sonnet 5.5 (API) | https://www.anthropic.com | Anthropic commercial terms | tiebreak verdict on split Haiku judge groups (`flotilla/memory/memory_route.py` tiebreak) |
 | `modernbert` | Warner et al. ModernBERT. arXiv 2412.13663, 2024 (answerdotai/ModernBERT-base) | https://huggingface.co/answerdotai/ModernBERT-base | Apache-2.0 | `flotilla/legacy/router_b.py`, `flotilla/routers/strategy_router.py`; F13, F24, F25, F29, F30 |
-| `bge-small` | Xiao et al. C-Pack: Packaged Resources To Advance General Chinese Embedding. arXiv 2309.07597, 2023 (BAAI/bge-small-en-v1.5) | https://huggingface.co/BAAI/bge-small-en-v1.5 | MIT | `flotilla/legacy/router_b_lite.py`, `flotilla/routers/strategy_router.py`, `flotilla/data/leakage.py`; F14, F26, F27, F31, F32; GRAFT's embedder |
+| `bge-small` | Xiao et al. C-Pack: Packaged Resources To Advance General Chinese Embedding. arXiv 2309.07597, 2023 (BAAI/bge-small-en-v1.5) | https://huggingface.co/BAAI/bge-small-en-v1.5 | MIT | `flotilla/legacy/router_b_lite.py`, `flotilla/routers/strategy_router.py`, `flotilla/data/leakage.py`, `flotilla/routers/route_picker.py`; F14, F26, F27, F31, F32; GRAFT's embedder |
+| `tabpfn` | Hollmann et al. Accurate predictions on small data with a tabular foundation model. Nature 637, 2025 (TabPFN) | https://github.com/PriorLabs/TabPFN | Prior Labs licence; model weights for research use only (used here as a comparison baseline, not shipped) | `flotilla/routers/route_picker.py`, `scripts/colab/overlap_check.py` (cost labels) |
 | `vela3` | vllm-sr vela3-fast decision encoder | https://huggingface.co/vllm-sr | Apache-2.0 (PROTOCOL 4.5) | `flotilla/legacy/router_a.py`; F12 |
 
 Surveyed in `notes/` but never run (no credit needed beyond the notes): other Qwen3.x and Phi-4 variants, Gemma 4,

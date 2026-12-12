@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-159 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+165 tests in 20 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -186,6 +186,19 @@ flotilla/routers/rl_router.py with fake models only: masks, stop, the supervised
 | `test_dry_run_end_to_end` | Checks that the dry-run command writes a table marked DRY RUN, the wrong-gold exclusions, and six train and six eval chains. | dry-run output that could be mistaken for a real result. |
 | `test_estimate_from_labels` | Checks that the estimate command counts train questions per epoch, gives positive GPU-hours, and simulates the dev questions. | a compute estimate that leaves out the dev questions or reports zero GPU-hours. |
 | `test_offline_train_and_evaluate_replay_stored_routes_without_a_model` | Checks that offline-train and offline-evaluate replay stored routes once each, with full answers, and build no client. | an offline run that calls a model, or uses answers that disagree with the labels. |
+
+## [tests/test_route_picker.py](../../tests/test_route_picker.py)
+
+flotilla/routers/route_picker.py: the supervised route picker v1 on a tiny fake cost table, with a fake embedder.
+
+| Test | What it checks | Guards against |
+|---|---|---|
+| `test_pick_scores_p_minus_lam_cost_and_respects_availability` | Checks pick_routes: argmax of P(correct) - lam * cost, ties to the cheaper route, only available routes when given. | a picker that ignores cost at lam > 0 or picks a route with no verdict on that question. |
+| `test_race_trains_on_train_minus_test_and_reports_everything` | Checks race on the fake table: question text only, train split minus test ids, three models (TabPFN faked) scored on test ids per lam, a chosen model by out-of-fold utility, calibration, leave-one-dataset-out for the four sources, cost sensitivity flags and baselines. | test questions in training, a model chosen on test300, or a missing part of the report. |
+| `test_tabpfn_is_skipped_without_its_token` | Checks that the TabPFN model is skipped with a message when TABPFN_TOKEN is not set, and the race goes on. | a Colab run that dies on a missing secret after the other models trained. |
+| `test_heads_add_drop_and_save_load_pick_the_same` | Checks that dropping and adding one route's head leaves the other heads and the encoder alone, and that save_router / load_router give the same picks and the route config. | a new route needing a full retrain, or a saved router the service cannot load or that routes differently. |
+| `test_gpqa_rows_are_refused` | Checks that a table with a GPQA row (by id or source) is refused before any training. | GPQA questions reaching the router's training data. |
+| `test_test300_ids_reproduce_the_cost_notebook_draw` | Checks test300_ids: rows with deep tokens and seconds > 0, pilot questions excluded, 300 drawn with default_rng(20261205) in router-table order. | a different test set than the cost models used, or pilot questions in it. |
 
 ## [tests/test_session_docs.py](../../tests/test_session_docs.py)
 
