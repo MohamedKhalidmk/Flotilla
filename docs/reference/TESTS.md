@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-154 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+155 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -41,6 +41,7 @@
 | `test_constrained_response_dropped_on_multiple_choice` | Checks that the rules step drops constrained_response on a multiple-choice question (science_mc, options A-E), logs it under dropped and caches the filtered list. | the answer step obeying "My answer is yes/no/maybe" on MMLU-Pro, skipping its reasoning and guessing (2026-12-11: 89% -> 73%). |
 | `test_constrained_response_kept_on_instruction_questions` | Checks that constrained_response stays on an instruction question, even one quoting lettered options (rlvrif-2926), and on a question with no options. | the multiple-choice fix removing a rule an instruction question is graded on. |
 | `test_listed_options_finds_the_run_after_roman_numerals` | Checks the option detector: A-E lines, (A) lines, a run after roman-numeral statements (mmlupro-10622), and none for plain text or a lone A. line. | MMLU-Pro questions with I. II. III. statements escaping the fix. |
+| `test_rules_step_reads_the_question_not_the_retry_note` | Checks that after a verifier retry, constraint_check (v2 rules step and v1 checker) reads the original question, not the retry note. | the rules step listing rules for "Your previous answer was wrong..." (mmlupro-12046 via the API, 2026-12-11). |
 
 ## [tests/test_formats.py](../../tests/test_formats.py)
 

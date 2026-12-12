@@ -220,3 +220,25 @@ def test_listed_options_finds_the_run_after_roman_numerals():
     assert listed_options("Q?\n(A) 1\n(B) 2\n(C) 3") == 3
     assert listed_options("Which hold?\nI. x\nII. y\nIII. z\n\nA. I only\nB. II only\nC. I and II") == 3
     assert listed_options("Write a poem.") == 0 and listed_options("A. one line only") == 0
+
+
+def test_rules_step_reads_the_question_not_the_retry_note(monkeypatch):
+    """Checks that after a verifier retry, constraint_check (v2 rules step and v1 checker) reads the original question, not the retry note.
+    Guards against: the rules step listing rules for "Your previous answer was wrong..." (mmlupro-12046 via the API, 2026-12-11)."""
+    from flotilla.core import ifeval_rules, tools
+    seen = []
+
+    async def fake_list(name, srv, question, cfg, trace):
+        seen.append(question)
+        return {"rules": [], "dropped": [], "parsed": True}
+    monkeypatch.setattr(ifeval_rules, "list_rules", fake_list)
+    monkeypatch.setattr(ifeval_rules, "check_rules", lambda rules, answer, q: {"ok": True, "output": [], "detail": q})
+    monkeypatch.setattr(tools, "constraint_check", lambda task, answer, **kw: {"ok": True, "detail": task})
+    msgs = [{"role": "system", "content": "You solve one task."}, {"role": "user", "content": MC_Q},
+            {"role": "assistant", "content": "A"},
+            {"role": "user", "content": system.retry_message("v2", "A", {"checks": [], "reason": "no final answer"})}]
+    tr = Trace(run_id="t", protocol_version="p", prompt_versions={}, benchmark="b", item_id="i", split="dev")
+    r = asyncio.run(system._tool_result("constraint_check", "draft", msgs, "q", {}, _cfg(constraint_v2=True), tr))
+    assert seen == [MC_Q] and r["detail"] == MC_Q
+    r = asyncio.run(system._tool_result("constraint_check", "draft", msgs, "q", {}, _cfg(), tr))
+    assert r["detail"] == MC_Q

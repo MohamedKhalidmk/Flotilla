@@ -201,9 +201,16 @@ def question_only(task: str) -> str:
     return task[i:].split("\n\n")[0] if i >= 0 else ""
 
 
+def task_message(messages: list[dict]) -> str:
+    """The task's own text: the first user message. A verifier retry appends the model's previous turn and a retry note
+    ("Your previous answer was wrong...") as the last user message; before 2026-12-11 the rules step and
+    constraint_check read that note as the question (mmlupro-12046 via the API)."""
+    return _text(next((m["content"] for m in messages if m["role"] == "user"), ""))
+
+
 def _run_tool(tool: str, arg: str, messages: list[dict]) -> dict:
     return {"sympy": lambda a: tools.sympy_check(a), "python_exec": lambda a: tools.python_exec(a),
-            "constraint_check": lambda a: tools.constraint_check(question_only(_text(messages[-1]["content"])), a),
+            "constraint_check": lambda a: tools.constraint_check(question_only(task_message(messages)), a),
             "ocr": lambda a: {"ok": False, "output": None, "detail": "ocr tool not enabled"}}.get(
         tool, lambda a: {"ok": False, "output": None, "detail": f"unknown tool {tool}"})(arg)
 
@@ -219,7 +226,7 @@ async def _tool_result(tool: str, arg: str, messages: list[dict], name: str, srv
     and runs IFEval's official checkers on the draft; every other tool as before."""
     if tool == "constraint_check" and cfg.constraint_v2:
         from flotilla.core import ifeval_rules
-        q = question_only(_text(messages[-1]["content"]))
+        q = question_only(task_message(messages))
         rules = await ifeval_rules.list_rules(name, srv, q, cfg, trace)
         return ifeval_rules.check_rules(rules["rules"], arg, q)
     return _run_tool(tool, arg, messages)
