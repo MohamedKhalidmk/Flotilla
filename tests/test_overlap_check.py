@@ -659,3 +659,29 @@ def test_norm_answer_makes_answers_comparable_across_routes():
     assert oc.norm_answer("code", "```python\nx = 1  \n\nprint(x)\n```") == "x = 1\nprint(x)"
     assert oc.norm_answer("instruction", "Hello   World") == "hello world" and oc.norm_answer("math", None) is None
     assert oc.answers_agree("math", "1/2", "\\frac{1}{2}") and not oc.answers_agree("math", "1/2", None)
+
+
+def test_regrade_router_train_swaps_regular_verdicts_and_keeps_costs(tmp_path, capsys):
+    """Checks regrade_router_train: the gpu_wall routes take grader 2's verdicts, costs and forced routes stay, the old table is backed up, and a table whose wall seconds differ from the costs is refused.
+    Guards against: regular routes graded by grader 1 next to forced routes graded by grader 2, or a rebuild that silently changes costs."""
+    import pandas as pd
+    import pytest
+    ids, _ = _router_fixture(tmp_path, n=6)
+    old = pd.read_parquet(tmp_path / "router_train_7.parquet")
+    g2 = {"id": ids}
+    for r, c in (("fast", 10.0), ("tools", 50.0), ("deep", 100.0), ("vote", 500.0)):
+        g2[f"{r}_correct"] = [r == "deep"] * 6
+        g2[f"{r}_wall_seconds"] = [c] * 6
+    pd.DataFrame(g2).to_parquet(tmp_path / "g2.parquet")
+    new = oc.regrade_router_train(str(tmp_path), router_table=str(tmp_path / "g2.parquet"))
+    assert new["deep_correct"].tolist() == [True] * 6 and new["fast_correct"].tolist() == [False] * 6
+    for c in old.columns:
+        if not c.endswith("_correct") or c.split("_correct")[0] not in ("fast", "tools", "deep", "vote"):
+            assert new[c].equals(old[c]), c
+    assert pd.read_parquet(tmp_path / "router_train_7.parquet")["deep_correct"].all()
+    assert len(list((tmp_path / "backups").glob("router_train_7.*.parquet"))) == 1
+    assert "deep | 0/6 (0.0%) | 6/6 (100.0%) | 6, 0" in capsys.readouterr().out
+    g2["vote_wall_seconds"] = [499.0] * 6
+    pd.DataFrame(g2).to_parquet(tmp_path / "g2.parquet")
+    with pytest.raises(ValueError, match="wall seconds differ"):
+        oc.regrade_router_train(str(tmp_path), router_table=str(tmp_path / "g2.parquet"))

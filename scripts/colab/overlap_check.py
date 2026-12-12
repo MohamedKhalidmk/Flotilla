@@ -879,12 +879,65 @@ def oracle_cost(table, routes) -> dict:
             "oracle_pct": round(100 * ok.mean(), 1), "mean_cost_s": round(float(best[ok].mean()), 2) if ok.any() else None}
 
 
+GRADER2_TABLE = "grader2/router_table.parquet"
+
+
+def _read_parquet(path) -> "pd.DataFrame":
+    """Reads the whole file first: a parquet on the Google Drive mount can fail random-access reads (seen 2026-12-12)."""
+    import io
+    import pandas as pd
+    return pd.read_parquet(io.BytesIO(Path(path).read_bytes()))
+
+
+def regrade_router_train(out_dir: str, router_table: str | None = None, route_set: str = "router_7",
+                         name: str = "router_train_7.parquet") -> "pd.DataFrame":
+    """Swaps the gpu_wall routes' verdicts in <out_dir>/<name> for grader 2's (grader2/router_table.parquet), so every
+    route uses the grader the forced records use (2026-12-12). Costs and the other routes stay as they are; the old
+    file goes to <out_dir>/backups/<stem>.<UTC>.parquet first. Refuses when the ids differ or the GPU wall seconds
+    behind the costs differ. Prints each route's right answers before and after and the flips. Returns the table."""
+    import shutil
+    from datetime import datetime, timezone
+    import numpy as np
+    import pandas as pd
+    from flotilla.routers import route_set as rs_mod
+    path = Path(out_dir) / name
+    old = _read_parquet(path)
+    if router_table is None:
+        from huggingface_hub import hf_hub_download
+        router_table = hf_hub_download("mohamedkhaledmk7/flotilla-router-data", GRADER2_TABLE, repo_type="dataset")
+    g2 = pd.read_parquet(router_table).set_index("id")
+    if set(old["id"]) != set(g2.index):
+        raise ValueError(f"ids differ: {len(set(old['id']) - set(g2.index))} only in {name}, "
+                         f"{len(set(g2.index) - set(old['id']))} only in the grader-2 table")
+    new = old.copy()
+    gpu = [r["route"] for r in rs_mod.load(route_set)["routes"] if r["cost"] == "gpu_wall"]
+    for r in gpu:
+        w = g2.loc[old["id"], f"{r}_wall_seconds"].astype(float).values
+        if not np.allclose(w, old[f"{r}_cost_s"].astype(float).values, equal_nan=True):
+            raise ValueError(f"{r}: grader-2 wall seconds differ from the costs in {name}")
+        new[f"{r}_correct"] = [None if v is None or v != v else bool(v) for v in g2.loc[old["id"], f"{r}_correct"]]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    (Path(out_dir) / "backups").mkdir(exist_ok=True)
+    backup = Path(out_dir) / "backups" / f"{path.stem}.{stamp}.parquet"
+    shutil.copy2(path, backup)
+    new.to_parquet(path, index=False)
+    print(f"backed up {path} to {backup}; saved grader-2 verdicts for {gpu}")
+    print("route | right before | right after | flips (wrong to right, right to wrong)")
+    for r in rs_mod.routes(route_set):
+        a, b = old[f"{r}_correct"].map(_is_true), new[f"{r}_correct"].map(_is_true)
+        n = int(new[f"{r}_correct"].notna().sum())
+        print(f"{r} | {int(a.sum())}/{n} ({100 * a.sum() / n:.1f}%) | {int(b.sum())}/{n} ({100 * b.sum() / n:.1f}%) "
+              f"| {int((~a & b).sum())}, {int((a & ~b).sum())}")
+    return new
+
+
 def build_cost_labels(out_dir: str, route_set: str = "router_7", router_table: str | None = None,
                       pilot: str | None = None, pool: str | None = None, make_model=None,
                       out_name: str = "router_train_7.parquet"):
     """One training table for the router's route set (configs/route_sets/<route_set>.json): one row per pool question
     with id, task_type, source, split, and per route <route>_correct and <route>_cost_s (seconds of GPU per question).
-    - gpu_wall routes (fast, tools, deep, vote): run-03's real GPU wall seconds and verdicts (router_table.parquet).
+    - gpu_wall routes (fast, tools, deep, vote): run-03's real GPU wall seconds and grader-2 verdicts
+      (grader2/router_table.parquet, the grader the forced records use; 2026-12-12).
     - tabpfn_pilot routes (forced_code, forced_rules, self_check): verdicts from the API records in out_dir
       (forced_api_<route>.jsonl); cost from TabPFN trained on the route's 153 GPU pilot wall seconds
       (forced_pilot_answers.jsonl.gz) on the cost cells' 19 features, applied to the API records' features as they
@@ -902,7 +955,7 @@ def build_cost_labels(out_dir: str, route_set: str = "router_7", router_table: s
     if router_table is None or pilot is None or pool is None:
         from huggingface_hub import hf_hub_download
         get = lambda repo, f: hf_hub_download(f"mohamedkhaledmk7/{repo}", f, repo_type="dataset")
-        router_table = router_table or get("flotilla-router-data", "router_table.parquet")
+        router_table = router_table or get("flotilla-router-data", GRADER2_TABLE)
         pilot = pilot or get("flotilla-router-data", "forced_pilot_answers.jsonl.gz")
         pool = pool or get("flotilla-pool", "pool_1450.parquet")
     rt = pd.read_parquet(router_table).set_index("id")
@@ -970,7 +1023,7 @@ def router_data(out_dir: str, table: str | None = None, encoder: str | None = No
     import numpy as np
     import pandas as pd
     from flotilla.routers import route_picker as rp
-    t = pd.read_parquet(table or str(Path(out_dir) / "router_train_7.parquet"))
+    t = _read_parquet(table or str(Path(out_dir) / "router_train_7.parquet"))
     rp.gpqa_check(t)
     if pool is None or router_table is None or forced500 is None:
         from huggingface_hub import hf_hub_download
@@ -1152,9 +1205,8 @@ def chain_env(out_dir: str, table: str | None = None, route_set: str = "router_7
     agree = pd.DataFrame(agree)
     print(f"chain_env: {len(ids)} questions x {len(routes)} routes; saved runs per route: "
           + ", ".join(f"{r} {int(runs.xs(r, level='route').has_run.sum())}" for r in routes))
-    if mismatch:
-        print(f"note: the saved run's own verdict differs from router_train_7 on {mismatch} (correct is "
-              "router_train_7's)")
+    print(f"saved runs whose own verdict differs from router_train_7: {sum(mismatch.values())} {mismatch or ''}"
+          "(correct is router_train_7's)")
     return {"ids": ids, "train_ids": d["train_ids"], "test_ids": d["test_ids"], "routes": routes, "task_type": tt,
             "table": d["table"], "runs": runs, "agree": agree}
 
