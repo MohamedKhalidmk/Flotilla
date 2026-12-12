@@ -170,3 +170,53 @@ def test_rule_list_parsing_drops_unknown_ids_and_bad_arguments():
     bad = check_rules(r["rules"], "* One\n* two")
     assert ok["ok"] and not bad["ok"] and bad["detail"] == "0/2 rules met"
     assert parse_rules("no json")["parsed"] is False
+
+
+MC_Q = ("Which of the following does not contain oxygen?\n\nA. An alcohol\nB. An ether\nC. An amide\nD. An aldehyde\n"
+        "E. An alkane")
+CR = {"instruction_id": "detectable_format:constrained_response", "kwargs": {}}
+
+
+def _list_rules(question, task_type, rules, monkeypatch):
+    """list_rules with a fake rules reply and a fake parse (no lm_eval needed); the trace's route sets the task type."""
+    from flotilla.core import ifeval_rules
+
+    async def create(name, srv, client, msgs, cfg, temperature, **kw):
+        return NS(choices=[NS(message=NS(content="{}"), finish_reason="stop")],
+                  usage=NS(prompt_tokens=10, completion_tokens=5))
+    monkeypatch.setattr(system, "_create", create)
+    monkeypatch.setattr(system, "client_for", lambda srv: None)
+    monkeypatch.setattr(ifeval_rules, "parse_rules", lambda text: {"rules": list(rules), "dropped": [], "parsed": True})
+    tr = Trace(run_id="t", protocol_version="p", prompt_versions={}, benchmark="b", item_id="i", split="dev")
+    tr.router = {"task_type": task_type}
+    return asyncio.run(ifeval_rules.list_rules("qwen", {"model": "m"}, question, NS(), tr)), tr
+
+
+def test_constrained_response_dropped_on_multiple_choice(monkeypatch):
+    """Checks that the rules step drops constrained_response on a multiple-choice question (science_mc, options A-E), logs it under dropped and caches the filtered list.
+    Guards against: the answer step obeying "My answer is yes/no/maybe" on MMLU-Pro, skipping its reasoning and guessing (2026-12-11: 89% -> 73%)."""
+    other = {"instruction_id": "change_case:english_lowercase", "kwargs": {}}
+    res, tr = _list_rules(MC_Q, "science_mc", [CR, other], monkeypatch)
+    assert res["rules"] == [other]
+    assert res["dropped"] == [{"rule": CR, "why": "question lists answer options (multiple choice)"}]
+    assert tr.ifeval_rules[MC_Q]["rules"] == [other]
+
+
+def test_constrained_response_kept_on_instruction_questions(monkeypatch):
+    """Checks that constrained_response stays on an instruction question, even one quoting lettered options (rlvrif-2926), and on a question with no options.
+    Guards against: the multiple-choice fix removing a rule an instruction question is graded on."""
+    res, _ = _list_rules(MC_Q + "\nAnswer with one of: My answer is yes., My answer is no.", "instruction", [CR],
+                         monkeypatch)
+    assert res["rules"] == [CR] and res["dropped"] == []
+    res, _ = _list_rules("Is the sky blue? Answer yes or no.", None, [CR], monkeypatch)
+    assert res["rules"] == [CR] and res["dropped"] == []
+
+
+def test_listed_options_finds_the_run_after_roman_numerals():
+    """Checks the option detector: A-E lines, (A) lines, a run after roman-numeral statements (mmlupro-10622), and none for plain text or a lone A. line.
+    Guards against: MMLU-Pro questions with I. II. III. statements escaping the fix."""
+    from flotilla.core.ifeval_rules import listed_options
+    assert listed_options(MC_Q) == 5
+    assert listed_options("Q?\n(A) 1\n(B) 2\n(C) 3") == 3
+    assert listed_options("Which hold?\nI. x\nII. y\nIII. z\n\nA. I only\nB. II only\nC. I and II") == 3
+    assert listed_options("Write a poem.") == 0 and listed_options("A. one line only") == 0

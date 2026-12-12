@@ -614,3 +614,140 @@ async def run_pool(pool: list[dict], pilot_rows: list[dict], tests: dict | None,
                 print(f"total max_cost ${max_cost} reached (${spent(out_dir, routes):.2f}); stopped in phase {phase}")
                 return {"stopped": True, "phase": phase, "route": rt, "pilot_stats": stats}
     return {"stopped": False, "pilot_stats": stats, "spent": round(spent(out_dir, routes), 4)}
+
+
+# ------------------------------------------------------------------ fixed runner (from the Colab notebook, 2026-12-08)
+# Fix 1: "ERROR None" is not a failed call: when self_check's check step returns no program, Flotilla writes that text
+#        and carries on (the GPU pilot did the same). Only real errors count as failures.
+# Fix 2: a failed question is retried 3 times (waits 10, 30, 60 s); if it still fails it goes to
+#        forced_api_<route>_failed.jsonl and the run moves on. 5 failures in a row = a setup problem: the run stops.
+RETRY_WAITS = (0, 10, 30, 60)
+MAX_FAILED_IN_A_ROW = 5
+
+
+async def answer_forced_fixed(row: dict, route: str, cfg: system.SystemConfig | None = None) -> dict:
+    """answer_forced with fix 1: an "ERROR None" sample is not a failure."""
+    cfg = cfg or forced_config(route)
+    cfg.after_call, cfg.before_call = _after_call, _gate
+    acc = {"calls": 0, "cost": 0.0, "cost_reported": 0, "providers": set(), "failed": None}
+    tok = _CALLS.set(acc)
+    try:
+        tr = Trace(run_id=f"api-{route}", protocol_version=cfg.protocol_version,
+                   prompt_versions={"solver": cfg.prompt_version, "verifier": cfg.verifier_version},
+                   benchmark="pilot_pool", item_id=row["id"], split="dev")
+        await system.answer(pilot_item(row), pilot_route(row["task_type"]), cfg, tr)
+    finally:
+        _CALLS.reset(tok)
+    d = tr.finish()
+    errors = [s["text"][:300] for m in d["models"] for s in m["samples"]
+              if str(s["text"]).startswith("ERROR") and str(s["text"]).strip() != "ERROR None"]
+    if acc["failed"] or errors:
+        raise CallFailed(f"{row['id']} {route}: call failed: {acc['failed'] or errors[0]}")
+    return trace_record(d, route, acc)
+
+
+async def answer_with_retries(row: dict, route: str, cfg: system.SystemConfig, waits=None) -> dict:
+    """answer_forced_fixed, tried len(waits) times with those waits (seconds) before each try (RETRY_WAITS)."""
+    waits, last = waits or RETRY_WAITS, None
+    for i, wait in enumerate(waits):
+        if wait:
+            await asyncio.sleep(wait)
+        try:
+            return await answer_forced_fixed(row, route, cfg)
+        except CallFailed as e:
+            last = e
+            print(f"  {route} {row['id']}: try {i + 1}/{len(waits)} failed: {str(e)[:150]}", flush=True)
+    raise last
+
+
+async def run_forced_fixed(rows: list[dict], route: str, tests: dict | None, out: str, concurrency: int = 1,
+                           max_cost: float | None = None) -> list[dict]:
+    """run_forced with fixes 1 and 2, one question at a time (concurrency is accepted and ignored): resumable, a
+    question that fails every try goes to <out>_failed.jsonl, 5 in a row stop the run, max_cost caps this route's
+    total in out (earlier runs included). Returns this route's records."""
+    cfg = forced_config(route)
+    done = {r["id"] for r in load_records(out, route)}
+    spent_now = sum(r.get("cost") or 0 for r in load_records(out, route))
+    todo = [r for r in rows if r["id"] not in done]
+    failed_path = out.replace(".jsonl", "_failed.jsonl")
+    print(f"{route}: {len(done)} already done, {len(todo)} to run, spent so far ${spent_now:.4f}", flush=True)
+    skipped, in_a_row = 0, 0
+    with open(out, "a") as f, open(failed_path, "a") as ff:
+        for r in todo:
+            if max_cost is not None and spent_now >= max_cost:
+                print(f"{route}: max_cost ${max_cost:.2f} reached (${spent_now:.4f}); stopping", flush=True)
+                break
+            try:
+                rec = await answer_with_retries(r, route, cfg)
+            except CallFailed as e:
+                skipped += 1
+                in_a_row += 1
+                ff.write(json.dumps({"id": r["id"], "route": route, "error": str(e)[:500]}) + "\n")
+                ff.flush()
+                print(f"{route}  {r['id']}  SKIPPED after {len(RETRY_WAITS)} tries (saved to {Path(failed_path).name})",
+                      flush=True)
+                if in_a_row >= MAX_FAILED_IN_A_ROW:
+                    raise RuntimeError(f"{route}: {in_a_row} questions failed in a row, looks like a setup problem; "
+                                       f"last error: {e}")
+                continue
+            in_a_row = 0
+            rec["correct"] = grade(r, rec["final_answer"], tests)
+            f.write(json.dumps(rec) + "\n")
+            f.flush()
+            spent_now += rec["cost"]
+            print(f"{route}  {rec['id']}  correct={rec['correct']}  tokens_out={rec['tokens_out']}  "
+                  f"tool_calls={rec['tool_calls']}  cost=${rec['cost']:.4f}", flush=True)
+    print(f"{route}: finished this pass, {skipped} skipped as failed", flush=True)
+    return load_records(out, route)
+
+
+def _accuracy(recs: list[dict]) -> str:
+    n = len(recs)
+    k = sum(str(r.get("correct")) == "True" for r in recs)
+    return f"{k}/{n} ({100 * k / n:.1f}%)" if n else "0/0"
+
+
+async def rerun_ids(route: str, ids, out_dir: str, tests: dict | None, max_cost: float,
+                    rows: list[dict] | None = None) -> dict:
+    """Reruns some questions of one route with the current code (e.g. after the forced_rules multiple-choice fix of
+    2026-12-11), through run_forced_fixed:
+    1. backs up the route's answers file to <out_dir>/backups/forced_api_<route>.<UTC time>.jsonl;
+    2. removes those ids' records from the file (written to a temp file, then swapped in);
+    3. reruns just those ids, graded as they are written; max_cost caps the rerun's own cost (not the file's);
+    4. prints accuracy on the rerun ids before and after, and how many failed.
+    rows: the pool rows; read from the private HF pool (pool_1450.parquet) when omitted. Every id must be a pool row.
+    Returns {"backup", "ids", "before", "after", "failed", "cost"}."""
+    import shutil
+    import time
+    ids = list(dict.fromkeys(ids))
+    if rows is None:
+        from huggingface_hub import hf_hub_download
+        rows = load_rows(hf_hub_download("mohamedkhaledmk7/flotilla-pool", "pool_1450.parquet", repo_type="dataset"))
+        rows = [{**r, "question": r.get("question", r.get("task"))} for r in rows]
+    by_id = {r["id"]: r for r in rows}
+    missing = [i for i in ids if i not in by_id]
+    if missing:
+        raise ValueError(f"{len(missing)} ids are not pool rows, nothing changed: {missing[:5]}")
+    out = route_out(out_dir, route)
+    if not Path(out).exists():
+        raise FileNotFoundError(f"{out}: no answers file for {route}")
+    backup = Path(out_dir) / "backups" / f"forced_api_{route}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.jsonl"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(out, backup)
+    want = set(ids)
+    lines = [l for l in open(out) if l.strip()]
+    keep = [l for l in lines if json.loads(l).get("route") != route or json.loads(l)["id"] not in want]
+    before = [json.loads(l) for l in lines if json.loads(l).get("route") == route and json.loads(l)["id"] in want]
+    tmp = Path(out + ".tmp")
+    tmp.write_text("".join(keep))
+    tmp.replace(out)
+    print(f"{route}: backed up to {backup}; removed {len(before)} records of {len(ids)} ids", flush=True)
+    base = sum(r.get("cost") or 0 for r in load_records(out, route))
+    await run_forced_fixed([by_id[i] for i in ids], route, tests, out, max_cost=base + max_cost)
+    after = [r for r in load_records(out, route) if r["id"] in want]
+    cost = round(sum(r.get("cost") or 0 for r in after), 4)
+    res = {"backup": str(backup), "ids": len(ids), "before": _accuracy(before), "after": _accuracy(after),
+           "rerun": len(after), "not_rerun": len(ids) - len(after), "cost": cost}
+    print(f"{route} on the {len(ids)} rerun ids: before {res['before']}, after {res['after']} "
+          f"({res['not_rerun']} not rerun: failed or max_cost), rerun cost ${cost:.4f}", flush=True)
+    return res

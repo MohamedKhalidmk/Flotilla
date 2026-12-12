@@ -329,3 +329,68 @@ def test_run_pool_runs_the_pilot_first_for_every_route_and_caps_the_total(monkey
         f.unlink()
     res = asyncio.run(oc.run_pool(pool, pilot, None, str(tmp_path), max_cost=3))
     assert order == [(rt, "mmlupro-1") for rt in oc.FORCED[:3]] and res["stopped"] is True
+
+
+def _rec(i, ok, cost=0.1, route="forced_rules"):
+    return {"id": f"mmlupro-{i}", "route": route, "final_answer": "C" if ok else "A", "cost": cost, "correct": ok}
+
+
+def test_run_forced_fixed_skips_failed_questions_and_ignores_error_none(monkeypatch, tmp_path):
+    """Checks the fixed runner: ERROR None is not a failure, a question failing all 4 tries goes to the _failed file, and 5 failures in a row stop the run.
+    Guards against: self_check's empty check step counted as a failed call, or one bad question killing the whole run."""
+    import pytest
+    from flotilla.core.trace import Sample
+    sleeps = []
+
+    async def no_wait(s):
+        sleeps.append(s)
+    monkeypatch.setattr(oc.asyncio, "sleep", no_wait)
+
+    async def fake_answer(item, route, cfg, tr):   # the ERROR None sample self_check writes, then an answer
+        tr.add_samples("q:check", "fp8", [Sample(text="ERROR None", final_answer=None, confidence=None, tokens_in=0,
+                                                 tokens_out=0, latency_s=0)])
+        tr.add_samples("q", "fp8", [Sample(text="x", final_answer="C", confidence=None, tokens_in=1, tokens_out=2,
+                                           latency_s=0)])
+        tr.final_answer = "C"
+    monkeypatch.setattr(oc.system, "answer", fake_answer)
+    monkeypatch.setattr(oc, "grade", lambda row, a, tests=None: a == "C")
+    out = tmp_path / "forced_api_self_check.jsonl"
+    recs = asyncio.run(oc.run_forced_fixed([_row(1)], "self_check", None, str(out)))
+    assert [r["correct"] for r in recs] == [True]
+
+    async def fail(row, route, cfg=None):
+        raise oc.CallFailed(f"{row['id']}: provider returned 500")
+    monkeypatch.setattr(oc, "answer_forced_fixed", fail)
+    with pytest.raises(RuntimeError, match="5 questions failed in a row"):
+        asyncio.run(oc.run_forced_fixed([_row(i) for i in range(2, 9)], "self_check", None, str(out)))
+    failed = [json.loads(l) for l in open(tmp_path / "forced_api_self_check_failed.jsonl")]
+    assert [f["id"] for f in failed] == [f"mmlupro-{i}" for i in range(2, 7)]
+    assert sleeps[:3] == [10, 30, 60] and len(oc.load_records(str(out))) == 1
+
+
+def test_rerun_ids_backs_up_removes_reruns_and_reports(monkeypatch, tmp_path, capsys):
+    """Checks rerun_ids: a timestamped backup, only the given ids of that route removed and rerun, before/after accuracy printed, max_cost capping the rerun only.
+    Guards against: losing the old answers, rerunning or deleting the wrong records, or a cap counted against the file's earlier spend."""
+    import pytest
+    out = tmp_path / "forced_api_forced_rules.jsonl"
+    old = [_rec(1, False), _rec(2, False), _rec(3, True, cost=5.0), _rec(1, True, route="self_check")]
+    out.write_text("".join(json.dumps(r) + "\n" for r in old))
+
+    async def fake(row, route, cfg=None):
+        return {"id": row["id"], "route": route, "final_answer": "C", "cost": 0.2, "tokens_out": 900, "tool_calls": 1}
+    monkeypatch.setattr(oc, "answer_forced_fixed", fake)
+    monkeypatch.setattr(oc, "grade", lambda row, a, tests=None: a == "C")
+    rows = [_row(i) for i in (1, 2, 3)]
+    with pytest.raises(ValueError, match="not pool rows"):
+        asyncio.run(oc.rerun_ids("forced_rules", ["mmlupro-9"], str(tmp_path), None, 1.0, rows=rows))
+    res = asyncio.run(oc.rerun_ids("forced_rules", ["mmlupro-1", "mmlupro-2"], str(tmp_path), None, 1.0, rows=rows))
+    assert res["before"] == "0/2 (0.0%)" and res["after"] == "2/2 (100.0%)" and res["cost"] == 0.4
+    backups = list((tmp_path / "backups").glob("forced_api_forced_rules.*.jsonl"))
+    assert len(backups) == 1 and backups[0].read_text() == "".join(json.dumps(r) + "\n" for r in old)
+    now = [json.loads(l) for l in open(out)]
+    assert sorted((r["route"], r["id"], r["correct"]) for r in now) == [
+        ("forced_rules", "mmlupro-1", True), ("forced_rules", "mmlupro-2", True), ("forced_rules", "mmlupro-3", True),
+        ("self_check", "mmlupro-1", True)]
+    assert "before 0/2 (0.0%), after 2/2 (100.0%)" in capsys.readouterr().out
+    res = asyncio.run(oc.rerun_ids("forced_rules", ["mmlupro-1"], str(tmp_path), None, 0.0, rows=rows))
+    assert res["rerun"] == 0 and res["not_rerun"] == 1

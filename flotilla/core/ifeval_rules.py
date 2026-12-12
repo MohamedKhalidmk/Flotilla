@@ -15,6 +15,11 @@ import re
 RULES_JSON = re.compile(r"\{\s*\"rules\"\s*:.*\}", re.S)
 JSON_RULES = ("detectable_format:json_format",)
 JSON_FUNCS = ("validate_json_format",)
+# constrained_response asks for "My answer is yes/no/maybe"; on a multiple-choice question the rules step read the
+# options as that rule (MMLU-Pro via the API, 2026-12-11: 226 of 237 science_mc questions), and the answer step then
+# skipped its reasoning to obey it (accuracy 89% -> 73%). Dropped there; kept on instruction questions.
+MC_DROPPED = ("detectable_format:constrained_response",)
+_OPTION_LINE = re.compile(r"^\s*\(?([A-Z])[.)]\s", re.M)
 
 
 def registry() -> dict:
@@ -94,8 +99,34 @@ def check_rules(rules: list[dict], answer: str, question: str = "", loop_wrapped
             "detail": f"{sum(x['passed'] for x in out)}/{len(out)} rules met"}
 
 
+def listed_options(question: str) -> int:
+    """How many lettered answer options the question lists: the longest run A, B, C, ... among its lettered lines
+    ("A. x", "(A) x", "A) x"), wherever it starts (MMLU-Pro may put roman-numeral statements "I. ..." before its
+    options). 0 when there is no run of at least two."""
+    best = run = 0
+    for c in _OPTION_LINE.findall(question or ""):
+        run = run + 1 if run and c == chr(65 + run) else (1 if c == "A" else 0)
+        best = max(best, run)
+    return best if best >= 2 else 0
+
+
+def drop_mc_rules(res: dict, question: str, task_type: str | None) -> dict:
+    """Moves constrained_response to "dropped" when the question already lists answer options and is not an
+    instruction question (task_type "instruction" keeps every rule: RLVR-IFeval questions may quote options)."""
+    if task_type == "instruction" or not listed_options(question):
+        return res
+    keep = [r for r in res.get("rules", []) if r["instruction_id"] not in MC_DROPPED]
+    if len(keep) == len(res.get("rules", [])):
+        return res
+    gone = [{"rule": r, "why": "question lists answer options (multiple choice)"}
+            for r in res["rules"] if r["instruction_id"] in MC_DROPPED]
+    return {**res, "rules": keep, "dropped": list(res.get("dropped", [])) + gone}
+
+
 async def list_rules(name: str, srv: dict, question: str, cfg, trace) -> dict:
-    """One Qwen call (thinking off, temperature 0) lists the question's rules; cached on the trace per question."""
+    """One Qwen call (thinking off, temperature 0) lists the question's rules; cached on the trace per question.
+    constrained_response is dropped on a multiple-choice question that is not an instruction question (the task type
+    comes from the trace's route), logged under "dropped"."""
     from flotilla.core import system
     from flotilla.core.trace import Sample
     import time
@@ -115,7 +146,8 @@ async def list_rules(name: str, srv: dict, question: str, cfg, trace) -> dict:
         err = f"{type(e).__name__}: {e}"[:300]
     trace.add_samples(f"{name}:rules", srv.get("quant", "?"), [Sample(text=out or f"ERROR {err}", final_answer=None,
                       confidence=None, tokens_in=ti, tokens_out=to, latency_s=round(time.time() - t0, 3))])
-    res = {**parse_rules(out), "error": err, "reply": out[-500:]}
+    task_type = (trace.router or {}).get("task_type") if isinstance(trace.router, dict) else None
+    res = drop_mc_rules({**parse_rules(out), "error": err, "reply": out[-500:]}, question, task_type)
     trace.ifeval_rules[question] = res
     return res
 

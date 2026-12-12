@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-149 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+154 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -38,6 +38,9 @@
 | `test_ground_truth_grading_uses_open_instruct_rules` | Checks that instruction answers are graded by the question's RLVR-IFeval ground-truth rule (open-instruct's function), that string options are split before the choice check, and that a JSON-format rule is met by the loop. | the old regex grader that found a rule in only 106 of 236 questions, or a choice check that passes any answer. |
 | `test_label_grader_prefers_ground_truth` | Checks that the label grader uses an instruction item's ground_truth when it has one and the old regex otherwise. | the relabel still grading instructions with the regex, or old labels changing meaning. |
 | `test_rule_list_parsing_drops_unknown_ids_and_bad_arguments` | Checks that constraint_check v2 keeps listed rules whose ID and arguments build an official checker, drops unknown IDs and bad arguments, and checks a draft with the official checkers. | a hallucinated rule ID or argument crashing the check or being counted as met. |
+| `test_constrained_response_dropped_on_multiple_choice` | Checks that the rules step drops constrained_response on a multiple-choice question (science_mc, options A-E), logs it under dropped and caches the filtered list. | the answer step obeying "My answer is yes/no/maybe" on MMLU-Pro, skipping its reasoning and guessing (2026-12-11: 89% -> 73%). |
+| `test_constrained_response_kept_on_instruction_questions` | Checks that constrained_response stays on an instruction question, even one quoting lettered options (rlvrif-2926), and on a question with no options. | the multiple-choice fix removing a rule an instruction question is graded on. |
+| `test_listed_options_finds_the_run_after_roman_numerals` | Checks the option detector: A-E lines, (A) lines, a run after roman-numeral statements (mmlupro-10622), and none for plain text or a lone A. line. | MMLU-Pro questions with I. II. III. statements escaping the fix. |
 
 ## [tests/test_formats.py](../../tests/test_formats.py)
 
@@ -146,6 +149,8 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_check_first_flags_a_forced_code_answer_without_a_tool_round` | Checks that the first answer is flagged when forced_code made no tool round, the provider is not Wafer or the cost is unbilled. | starting the full run after a first answer that did not go through the tool loop on Wafer. |
 | `test_pilot_agreement_counts_kappa_token_ratio_and_tool_calls` | Checks agreement, Cohen's kappa, the median API/GPU token ratio with its interval, the tool-call ratio and the n<15 flag. | an agreement table that compares the wrong columns or hides small task types. |
 | `test_run_pool_runs_the_pilot_first_for_every_route_and_caps_the_total` | Checks the order (pilot questions for all routes, then the rest) and that max_cost caps the total over all routes. | spending on the remaining pool before the pilot comparison, or a cap applied per route only. |
+| `test_run_forced_fixed_skips_failed_questions_and_ignores_error_none` | Checks the fixed runner: ERROR None is not a failure, a question failing all 4 tries goes to the _failed file, and 5 failures in a row stop the run. | self_check's empty check step counted as a failed call, or one bad question killing the whole run. |
+| `test_rerun_ids_backs_up_removes_reruns_and_reports` | Checks rerun_ids: a timestamped backup, only the given ids of that route removed and rerun, before/after accuracy printed, max_cost capping the rerun only. | losing the old answers, rerunning or deleting the wrong records, or a cap counted against the file's earlier spend. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 
