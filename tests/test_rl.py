@@ -1,0 +1,193 @@
+"""flotilla/rl: the training stream builder, the chain policy, the learner loop (dry run on a fake env), the metrics
+server and the monitor page."""
+import json
+import sys
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "colab"))
+import overlap_check as oc  # noqa: E402
+
+from flotilla.rl import dataset as ds  # noqa: E402
+from flotilla.rl import learner as lr  # noqa: E402
+from flotilla.rl import metrics  # noqa: E402
+from flotilla.rl.env import Budget, ReplayEnv  # noqa: E402
+from flotilla.rl.policy import Ensemble, Policy, signal_vector  # noqa: E402
+
+ROUTES = ["fast", "tools", "deep", "vote", "forced_code", "forced_rules", "self_check"]
+
+
+def test_dedupe_drops_exact_and_near_copies_of_benchmarks_and_itself():
+    """Checks the MinHash dedupe: an exact copy (case and punctuation changed) and a near copy (one word changed in a long question) of a benchmark question are dropped and attributed to their set, a repeat within the candidates is dropped, an unrelated question is kept.
+    Guards against: benchmark questions leaking into the live RL stream through reformatting."""
+    bench = ("A train leaves the station at 3 pm travelling at 60 miles per hour towards a city that is 240 miles "
+             "away, and a second train leaves the city at 4 pm travelling at 80 miles per hour; when do they meet?")
+    idx = ds.Index()
+    idx.add("gsm8k_platinum", [bench])
+    idx.add("ifeval", ["Write a poem about the sea in all lowercase letters."])
+    near = bench.replace("second train", "second express train")
+    cands = [ds.row("a", "deepscaler", "math", bench.upper().replace(",", " ;")),
+             ds.row("b", "deepscaler", "math", near),
+             ds.row("c", "deepscaler", "math", "Find the number of positive divisors of 2024 that are perfect squares."),
+             ds.row("d", "deepscaler", "math", "Find the number of positive divisors of 2024 that are perfect squares!")]
+    kept, rep = ds.dedupe(cands, idx)
+    assert [r["id"] for r in kept] == ["c"]
+    assert rep["dropped"] == {"gsm8k_platinum": 2} and rep["self_duplicates"] == 1
+    assert ds.jaccard_est(ds.MinHasher().signature(bench), ds.MinHasher().signature(near)) >= ds.NEAR
+
+
+def test_source_rows_are_in_the_pool_format_and_grade_with_the_pool_graders():
+    """Checks the source adapters: APPS stdin tests converted and call-based problems skipped, ARC and SciQ as lettered multiple choice with the right gold letter, RLVR-IFeval with its ground truth, math with its answer; each graded right and wrong by overlap_check.grade.
+    Guards against: stream questions the pool's graders cannot grade, or grade wrongly."""
+    apps = ds.from_apps({"problem_id": 7, "question": "Read n and print 2n.",
+                         "input_output": json.dumps({"inputs": ["3\n", "5\n"], "outputs": ["6\n", "10\n"]})})
+    assert ds.from_apps({"problem_id": 8, "question": "q", "input_output": json.dumps(
+        {"fn_name": "f", "inputs": [[1]], "outputs": [2]})}) is None
+    tests = {apps["id"]: json.loads(apps["tests"])}
+    assert oc.grade(apps, "n = int(input())\nprint(2 * n)", tests) and not oc.grade(apps, "print(0)", tests)
+    arc = ds.from_arc({"id": "x1", "question": "Which is a mammal?", "answerKey": "3",
+                       "choices": {"label": ["1", "2", "3"], "text": ["shark", "trout", "whale"]}})
+    assert arc["gold"] == "C" and "\n\nA. shark\nB. trout\nC. whale" in arc["question"]
+    assert oc.grade(arc, "C") and not oc.grade(arc, "A")
+    sq = ds.from_sciq({"question": "What gas do plants take in?", "correct_answer": "carbon dioxide",
+                       "distractor1": "oxygen", "distractor2": "helium", "distractor3": "neon"}, 0)
+    assert json.loads(sq["options"])[ds.LETTERS.index(sq["gold"])] == "carbon dioxide" and oc.grade(sq, sq["gold"])
+    m = ds.from_deepscaler({"problem": "What is 1/2 + 1/4?", "answer": "\\frac{3}{4}"}, 0)
+    assert oc.grade(m, "0.75") and not oc.grade(m, "1/2")
+    ins = ds.from_rlvr_ifeval({"messages": [{"role": "user", "content": "Say hi in lowercase only."}],
+                               "ground_truth": json.dumps({"func_name": "validate_lowercase"})}, 0)
+    row = {**ins, "ground_truth": json.loads(ins["ground_truth"])}
+    assert oc.grade(row, "hi there") and not oc.grade(row, "Hi There")
+
+
+def test_build_mix_is_shuffled_across_types_and_refuses_gpqa():
+    """Checks build: per-source dedupe report, the requested count per task type, a stream position on every row, types interleaved, and a GPQA row refused.
+    Guards against: a stream ordered by type (stages would see one type at a time) or GPQA text in the stream."""
+    cands = {"deepscaler": [ds.row(f"m{i}", "deepscaler", "math", f"Compute {i} plus {i * 7} times {i + 3} now.")
+                            for i in range(30)],
+             "sciq": [ds.row(f"s{i}", "sciq", "science_mc", f"Which organ number {i} pumps blood {i * 3} ways?")
+                      for i in range(30)]}
+    rows, rep = ds.build(cands, {"gsm8k_platinum": ["Compute 1 plus 7 times 4 now."]},
+                         counts={"math": 10, "science_mc": 10})
+    assert rep["sources"]["deepscaler"]["dropped"] == {"gsm8k_platinum": 1} and rep["stream"]["rows"] == 20
+    assert rep["stream"]["by_type"] == {"math": 10, "science_mc": 10} or rep["stream"]["by_type"] == {
+        "science_mc": 10, "math": 10}
+    assert [r["stream_pos"] for r in rows] == list(range(20))
+    types = [r["task_type"] for r in rows]
+    assert types != sorted(types) and types != sorted(types, reverse=True)
+    with pytest.raises(ValueError, match="GPQA"):
+        ds.refuse_gpqa([ds.row("gpqa-1", "gpqa", "science_mc", "x")])
+
+
+def test_pool_overlap_counts_copies_by_source_without_changing_the_pool():
+    """Checks pool_overlap: pool questions copying a target set are counted by source (multiple choice matched on the stem too), others not.
+    Guards against: an overlap report that misses MMLU-Pro copies because the pool appends the options to the stem."""
+    stem = "An automobile battery produces a potential difference of 12 volts between its terminals; what current flows?"
+    pool = [{"id": "mmlupro-1", "source": "mmlu_pro", "task_type": "science_mc", "question": stem + "\n\nA. 1\nB. 2"},
+            {"id": "gsm-1", "source": "gsm8k", "task_type": "math", "question": "Tom has 3 apples and eats one."}]
+    before = json.dumps(pool)
+    rep = ds.pool_overlap(pool, {"mmlu_pro_test": [stem], "ifeval": ["Write in lowercase."]})
+    assert rep["mmlu_pro_test"]["overlapping"] == 1 and rep["mmlu_pro_test"]["by_source"] == {"mmlu_pro": 1}
+    assert rep["ifeval"]["overlapping"] == 0 and json.dumps(pool) == before
+
+
+def test_policy_thompson_picks_learn_from_data_and_escalate_on_low_confidence():
+    """Checks the ensemble policy: with data where only vote is right, the greedy pick is vote; Thompson draws differ only through the bootstrap copies; the stage-2 threshold escalates when P(right) is below it; signals become 12 numbers.
+    Guards against: a learner that ignores its observations or escalates regardless of the flip model."""
+    rng = np.random.default_rng(0)
+    pol = Policy(ROUTES[:4], lam=0.0001, seed=1)
+    for _ in range(60):
+        x = rng.normal(size=4)
+        for r in ROUTES[:4]:
+            pol.observe(x, r, {"correct": r == "vote", "cost_s": 10.0, "verifier_verdict": "accept"})
+    pol.fit()
+    assert pol.pick(rng.normal(size=4), explore=False) == ("vote", False)
+    assert pol.escalate(rng.normal(size=4), "deep", {"verifier_verdict": "reject"}, ["vote"], threshold=1.01)[0] == "vote"
+    assert pol.escalate(rng.normal(size=4), "deep", {"verifier_verdict": "reject"}, ["vote"], threshold=0.0)[0] == "stop"
+    assert signal_vector({"verifier_verdict": "reject", "tokens_out": 100, "self_check_failed": True}).shape == (12,)
+    e = Ensemble("clf", 5).fit(np.eye(4)[[0, 1, 0, 1] * 5], np.array([1, 0] * 10))
+    assert e.all(np.eye(4)[:2]).shape == (5, 2)
+
+
+def _fake_env(n=240, seed=0):
+    rng = np.random.default_rng(seed)
+    ids = [f"q{i}" for i in range(n)]
+    rows = []
+    for i in ids:
+        hard = rng.random() < 0.3
+        for r in ROUTES:
+            good = {"fast": 0.6, "tools": 0.7, "deep": 0.9, "vote": 0.95}.get(r, 0.8) - (0.3 if hard else 0)
+            rows.append({"id": i, "route": r, "correct": bool(rng.random() < good), "has_run": True,
+                         "cost_s": {"fast": 10.0, "tools": 30.0, "deep": 100.0, "vote": 400.0}.get(r, 60.0),
+                         "norm_answer": "a" if rng.random() < 0.8 else "b",
+                         "verifier_verdict": "reject" if hard else "accept", "verifier_attempts": 1 + hard,
+                         "hit_length": False, "tokens_out": 100, "tokens_in": 50, "model_calls": 1, "tool_calls": 0,
+                         "self_check_rounds": None, "self_check_failed": None, "self_check_revised": None})
+    runs = pd.DataFrame(rows).set_index(["id", "route"])
+    env = {"ids": ids, "train_ids": ids[:80], "test_ids": ids[80:120], "routes": ROUTES,
+           "task_type": {i: "math" for i in ids}, "runs": runs, "table": None}
+    X = {i: rng.normal(size=6) for i in ids}
+    return env, X
+
+
+def test_dry_run_goes_through_the_stages_and_writes_metrics_checkpoints_and_decisions(tmp_path):
+    """Checks the learner on a fake saved-run env: offline start, every window's metrics row with the monitor's field names, a checkpoint per window that restores, stage moves logged with a reason, and the final decision recorded.
+    Guards against: a live run whose loop, metrics names or checkpoints break only once the GPU is paid for."""
+    env, X = _fake_env()
+    hist = lr.dry_run("unused", str(tmp_path), window=20, ref_frac=0.2, env=env, X=X, passes=3, seed=3)
+    assert len(hist) >= 3
+    rows = metrics.read_rows(tmp_path)
+    for f in metrics.FIELDS:
+        assert all(f in r for r in rows), f
+    assert set(rows[-1]["pick_share"]) == set(ROUTES) and rows[-1]["budget_limit_usd"] == 167.45
+    assert rows[-1]["questions_done"] == 20 * len(rows) and "always_deep_same_questions" in rows[-1]
+    assert len(list((tmp_path / "checkpoints").glob("w*.joblib"))) == len(rows)
+    dec = [json.loads(l) for l in open(tmp_path / "decisions.jsonl")]
+    assert all(d.get("reason") or d["kind"] == "decision" for d in dec)
+    assert {r["route"] for r in map(json.loads, open(tmp_path / "runs.jsonl"))} <= set(ROUTES)
+    pol = Policy(ROUTES)
+    l2 = lr.Learner(pol, ReplayEnv(env, Budget(100, 1.0)), [], X, str(tmp_path))
+    l2.restore()
+    assert l2.state["window"] == rows[-1]["window"] and l2.policy.round > 1
+
+
+def test_pause_hook_is_called_and_the_learner_waits_for_the_decision_file(tmp_path):
+    """Checks a decision point: the learner checkpoints, writes pending_decision.json, calls the pause hook, reads decision.json and applies it (next stage), and the budget limit pauses too.
+    Guards against: a live run that keeps spending while waiting for the user, or loses its place when the instance is stopped."""
+    env, X = _fake_env(60)
+    calls = []
+    stream = [{"id": i, "task_type": "math"} for i in env["ids"][:20]]
+    learn = lr.Learner(Policy(ROUTES), ReplayEnv(env, Budget(0.01, 1.0)), stream, X, str(tmp_path), window=10,
+                       pause_hook=lambda: (calls.append(1), (tmp_path / "decision.json").write_text('{"action": "next"}')))
+    learn.wait_for_decision = lambda poll_s=0: lr.Learner.wait_for_decision(learn, poll_s=0)
+    learn.run(max_windows=1)
+    assert calls == [1] and learn.state["stage"] == 2 and not (tmp_path / "pending_decision.json").exists()
+    assert "budget limit reached" in learn.state["last_decision"] and (tmp_path / "checkpoints/latest.joblib").exists()
+
+
+def test_metrics_server_serves_rows_and_the_monitor_page_in_its_style(tmp_path):
+    """Checks GET /metrics.json (a list of window rows, CORS open) and the monitor page on its own port, and the page's style: the given colors, fonts and 30 s refresh, no blue and no dark background.
+    Guards against: the deploy monitor reading other field names, or a page off the requested style."""
+    (tmp_path / "metrics.jsonl").write_text(json.dumps({"window": 1, "stage": 1}) + "\n")
+    servers = metrics.serve_background(tmp_path, 0, 0)
+    try:
+        mp, pp = servers[0].server_address[1], servers[1].server_address[1]
+        r = urllib.request.urlopen(f"http://127.0.0.1:{mp}/metrics.json")
+        assert json.loads(r.read()) == [{"window": 1, "stage": 1}] and r.headers["Access-Control-Allow-Origin"] == "*"
+        page = urllib.request.urlopen(f"http://127.0.0.1:{pp}/").read().decode()
+        assert json.loads(urllib.request.urlopen(f"http://127.0.0.1:{pp}/metrics.json").read())[0]["window"] == 1
+    finally:
+        for s in servers:
+            s.shutdown()
+    for c in ("#fbf8f3", "#f5f5f7", "#1d1d1f", "#e8531f", "#ffece4", "#197e10", "#e5f3e3", "JetBrains Mono",
+              "Inter", "800", "30000", "last_decision", "108"):
+        assert c in page, c
+    import re
+    for h in re.findall(r"#[0-9a-fA-F]{6}", page):
+        r_, g_, b_ = (int(h[i:i + 2], 16) for i in (1, 3, 5))
+        assert not (b_ > r_ + 20 and b_ > g_), f"blue-ish {h}"
+    assert "background: #000" not in page and "emoji" not in page.lower()

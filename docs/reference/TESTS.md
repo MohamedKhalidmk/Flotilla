@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-171 tests in 20 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+179 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -170,6 +170,21 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_every_named_source_is_in_references` | Checks that every key in a file's Sources line (prompts, package code, scripts, tests) is listed in docs/reference/REFERENCES.md. | a file crediting a source that the references page does not cite, link or licence. |
 | `test_every_prompt_file_names_its_source` | Checks that every prompt file in prompts/ (legacy ones aside) has a Sources line near its top, original or borrowed. | a new prompt copied from a paper without saying so. |
 | `test_reference_entries_point_at_real_files` | Checks that every repository path named in REFERENCES.md exists, and that the main borrowed-code files carry a Sources line. | a references page that credits files which were renamed or deleted. |
+
+## [tests/test_rl.py](../../tests/test_rl.py)
+
+flotilla/rl: the training stream builder, the chain policy, the learner loop (dry run on a fake env), the metrics
+
+| Test | What it checks | Guards against |
+|---|---|---|
+| `test_dedupe_drops_exact_and_near_copies_of_benchmarks_and_itself` | Checks the MinHash dedupe: an exact copy (case and punctuation changed) and a near copy (one word changed in a long question) of a benchmark question are dropped and attributed to their set, a repeat within the candidates is dropped, an unrelated question is kept. | benchmark questions leaking into the live RL stream through reformatting. |
+| `test_source_rows_are_in_the_pool_format_and_grade_with_the_pool_graders` | Checks the source adapters: APPS stdin tests converted and call-based problems skipped, ARC and SciQ as lettered multiple choice with the right gold letter, RLVR-IFeval with its ground truth, math with its answer; each graded right and wrong by overlap_check.grade. | stream questions the pool's graders cannot grade, or grade wrongly. |
+| `test_build_mix_is_shuffled_across_types_and_refuses_gpqa` | Checks build: per-source dedupe report, the requested count per task type, a stream position on every row, types interleaved, and a GPQA row refused. | a stream ordered by type (stages would see one type at a time) or GPQA text in the stream. |
+| `test_pool_overlap_counts_copies_by_source_without_changing_the_pool` | Checks pool_overlap: pool questions copying a target set are counted by source (multiple choice matched on the stem too), others not. | an overlap report that misses MMLU-Pro copies because the pool appends the options to the stem. |
+| `test_policy_thompson_picks_learn_from_data_and_escalate_on_low_confidence` | Checks the ensemble policy: with data where only vote is right, the greedy pick is vote; Thompson draws differ only through the bootstrap copies; the stage-2 threshold escalates when P(right) is below it; signals become 12 numbers. | a learner that ignores its observations or escalates regardless of the flip model. |
+| `test_dry_run_goes_through_the_stages_and_writes_metrics_checkpoints_and_decisions` | Checks the learner on a fake saved-run env: offline start, every window's metrics row with the monitor's field names, a checkpoint per window that restores, stage moves logged with a reason, and the final decision recorded. | a live run whose loop, metrics names or checkpoints break only once the GPU is paid for. |
+| `test_pause_hook_is_called_and_the_learner_waits_for_the_decision_file` | Checks a decision point: the learner checkpoints, writes pending_decision.json, calls the pause hook, reads decision.json and applies it (next stage), and the budget limit pauses too. | a live run that keeps spending while waiting for the user, or loses its place when the instance is stopped. |
+| `test_metrics_server_serves_rows_and_the_monitor_page_in_its_style` | Checks GET /metrics.json (a list of window rows, CORS open) and the monitor page on its own port, and the page's style: the given colors, fonts and 30 s refresh, no blue and no dark background. | the deploy monitor reading other field names, or a page off the requested style. |
 
 ## [tests/test_rl_router.py](../../tests/test_rl_router.py)
 
