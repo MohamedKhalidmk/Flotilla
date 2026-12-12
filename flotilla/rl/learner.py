@@ -28,7 +28,8 @@ checkpoints, writes pending_decision.json, calls the pause hook and waits for de
 
     python -m flotilla.rl.learner dry-run --dir $DIR --run-dir runs/rl-dry --serve
     python -m flotilla.rl.learner live --dir $DIR --stream rl_stream_5000.parquet --api http://localhost:8000 \
-        --run-dir /data/rl --budget-usd 167.45 --usd-per-gpu-hour 0.98 --pause-cmd "make -C ~/flotilla-deploy pause"
+        --run-dir /data/rl --budget-usd 167.45 --usd-per-gpu-hour 1.861 --spend-ledger /data/rl/spend.json \
+        --pause-cmd "make -C ~/flotilla-deploy pause"
 """
 import argparse
 import json
@@ -90,7 +91,7 @@ class Learner:
         rec = self.env.run(q, route)
         log.append({"id": q["id"], "route": route, "source": q.get("source"), "task_type": q.get("task_type"),
                     "final_answer": rec.get("answer"), "wall_seconds": rec.get("cost_s"),
-                    "cost_usd": round(float(rec.get("cost_s") or 0) / 3600 * self.env.budget.rate, 6),
+                    "serial_cost_usd": round(float(rec.get("cost_s") or 0) / 3600 * self.env.budget.rate, 6),
                     **{k: rec.get(k) for k in RUN_FIELDS if k in rec and k not in ("id", "route")},
                     "stage": self.state["stage"], "window": self.state["window"]})
         return rec
@@ -218,6 +219,8 @@ class Learner:
                 "explore_share": round(100 * sum(o["explored"] for o in outs) / n, 1),
                 "escalation_share": round(100 * sum(o["step2"] != "stop" for o in outs) / n, 1),
                 "budget_spent_usd": round(b.spent_usd, 2), "budget_limit_usd": round(b.limit_usd, 2),
+                "budget_basis": "instance uptime + disk" if b.ledger is not None else "summed question seconds",
+                "gpu_seconds": round(b.seconds, 1),
                 "questions_done": s["questions_done"], "last_decision": s["last_decision"], "n_policy": len(outs),
                 "always_deep_kind": ref_kind,
                 **{k: sum(o.get("outcome") == k for o in outs) for k in OUTCOMES}, "pass": max(passes) if passes else 1,
@@ -429,7 +432,7 @@ def embeddings_for(out_dir: str, ids: list[str], texts: dict) -> dict:
 
 
 def dry_run(out_dir: str, run_dir: str, window: int = 50, ref_frac: float = REF_FRAC, lam: float = LAM,
-            budget_usd: float = 167.45, usd_per_gpu_hour: float = 0.98, seed: int = 20261212, env: dict | None = None,
+            budget_usd: float = 167.45, usd_per_gpu_hour: float = 1.861, seed: int = 20261212, env: dict | None = None,
             X: dict | None = None, max_windows: int | None = None, passes: int = 1, **paths) -> list[dict]:
     """The whole loop on the saved runs: offline policy from chain_env's train ids, then the other questions
     replayed as a live stream (shuffled; passes > 1 replays them again) through the stages, decisions answered
@@ -491,7 +494,7 @@ def main() -> None:
         p.add_argument("--ref-frac", type=float, default=REF_FRAC, help="stage 1's always-deep reference slice")
         p.add_argument("--lam", type=float, default=LAM)
         p.add_argument("--budget-usd", type=float, default=167.45, help="US$197 credit minus the 15%% held back")
-        p.add_argument("--usd-per-gpu-hour", type=float, default=0.98)
+        p.add_argument("--usd-per-gpu-hour", type=float, default=1.861, help="g6e.xlarge on-demand, us-east-1")
         if name == "dry-run":
             p.add_argument("--passes", type=int, default=1)
         p.add_argument("--serve", action="store_true", help="serve /metrics.json on 9100 and the monitor on 8080")
@@ -501,6 +504,9 @@ def main() -> None:
             p.add_argument("--stream", required=True, help="rl stream parquet (flotilla.rl.dataset build)")
             p.add_argument("--api", required=True)
             p.add_argument("--pause-cmd", default="make -C ~/flotilla-deploy pause")
+            p.add_argument("--spend-ledger", default="/data/rl/spend.json",
+                           help="flotilla.rl.spend ledger the instance ticks: the budget is uptime x price + disk")
+            p.add_argument("--disk-gb", type=float, default=150)
             p.add_argument("--resume", action="store_true")
     a = ap.parse_args()
     paths = {k: getattr(a, k.replace("-", "_")) for k in ("pool", "router-table", "forced500", "traces")}
@@ -521,7 +527,8 @@ def main() -> None:
         stream = pq.read_table(a.stream).to_pylist()
         rp.gpqa_check(__import__("pandas").DataFrame(stream))
         pol = offline_policy(env, X, env["train_ids"], lam=a.lam)
-        budget = Budget(a.budget_usd, a.usd_per_gpu_hour)
+        from flotilla.rl.spend import Ledger
+        budget = Budget(a.budget_usd, a.usd_per_gpu_hour, ledger=Ledger(a.spend_ledger, a.usd_per_gpu_hour, a.disk_gb))
         emb = Embedder()
         lr = Learner(pol, LiveEnv(a.api, env["routes"], budget), stream, emb, a.run_dir, window=a.window,
                      ref_frac=a.ref_frac, pause_hook=a.pause_cmd)

@@ -35,20 +35,27 @@ def _clean(v):
 
 
 class Budget:
-    """GPU seconds spent, as US$ at usd_per_gpu_hour; limit_usd is what the learner may spend (the 15% held back
-    for final benchmarks already taken off). uptime_fn, when given (live), returns US$ the instance has cost so far;
-    spent is the larger of the two, since an idle instance still bills."""
+    """What the learner may spend and has spent.
+    - Live (ledger given, flotilla.rl.spend.Ledger): spent is the instance's uptime x its hourly price plus the disk,
+      the same number the instance's auto-shutdown reads. Per-question seconds are still summed (gpu_seconds) for
+      reporting only.
+    - Dry run (no ledger): spent is the summed per-question seconds x usd_per_gpu_hour, an upper bound (questions
+      one at a time).
+    limit_usd is the learner's limit, the 15% held back for final benchmarks already taken off."""
 
-    def __init__(self, limit_usd: float, usd_per_gpu_hour: float, uptime_fn=None):
-        self.limit_usd, self.rate, self.uptime_fn, self.seconds = limit_usd, usd_per_gpu_hour, uptime_fn, 0.0
+    def __init__(self, limit_usd: float, usd_per_gpu_hour: float, ledger=None):
+        self.limit_usd, self.rate, self.ledger, self.seconds = limit_usd, usd_per_gpu_hour, ledger, 0.0
 
     def charge(self, cost_s: float | None) -> None:
         self.seconds += float(cost_s or 0)
+        if self.ledger is not None:
+            self.ledger.tick()
 
     @property
     def spent_usd(self) -> float:
-        s = self.seconds / 3600 * self.rate
-        return max(s, self.uptime_fn()) if self.uptime_fn else s
+        if self.ledger is not None:
+            return self.ledger.spent_usd()
+        return self.seconds / 3600 * self.rate
 
     @property
     def left_usd(self) -> float:

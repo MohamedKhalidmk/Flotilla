@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-182 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+184 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -188,6 +188,8 @@ flotilla/rl: the training stream builder, the chain policy, the learner loop (dr
 | `test_stage_gate_is_paired_with_deep_from_stage_2_and_uses_the_reference_slice_in_stage_1` | Checks beats_deep: from stage 2 the chain is compared with deep's own step-1 answers on the same questions (95% CI of the paired accuracy difference above 0, positive reward difference); a tie or a noisy gain does not pass; stage 1 uses the pooled reference slice; every stage-2+ chain starts with deep. | moving stages on the noise of a small always-deep sample, as the first dry run did. |
 | `test_dry_run_reports_each_pass_and_marks_seen_questions` | Checks the dry run's passes: every window row carries its pass and seen_questions, passes.json summarizes each pass separately, and passes 2+ are marked as seen questions. | replayed questions the policy has already learned from being read as live performance. |
 | `test_chain_outcomes_are_logged_per_question_and_counted_per_window` | Checks the stage 2-4 chain log: each question's step-1 and step-2 routes and verdicts and its outcome (fixed, broke, wasted, both_wrong, missed, kept) in chains.jsonl, the per-window counts in metrics.jsonl, and the monitor's fixed and broke chart. | escalations that look fine on accuracy while breaking as many answers as they fix. |
+| `test_spend_ledger_charges_instance_uptime_plus_disk_and_is_what_the_budget_reads` | Checks the spend ledger: running time counted between close ticks, a stop (long gap) not charged, the disk charged for every day since creation, check's exit code at the limit, and a live Budget reporting the ledger's number rather than summed question seconds. | a budget that sums per-question seconds (overcounting batched questions, missing idle and boot time) or an auto-shutdown that disagrees with the learner. |
+| `test_cost_sensitivity_reports_flags_for_predicted_costs_and_labels` | Checks the cost sensitivity run on a fake env: every route x0.8/x1.2 and all together for predicted costs, each forced route's labels x0.8/x1.2, picks and escalations changed, accuracy and cost deltas, oracle coverage and cost, and the flag rule (5% picks, 1 point, 10% cost). | launching the live run on a starting policy whose picks flip with small errors in the cost labels. |
 
 ## [tests/test_rl_router.py](../../tests/test_rl_router.py)
 

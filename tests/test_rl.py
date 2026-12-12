@@ -253,3 +253,44 @@ def test_chain_outcomes_are_logged_per_question_and_counted_per_window(tmp_path)
         assert r["fixed"] == by_w.get(r["window"], []).count("fixed")
     page = (Path(lr.__file__).with_name("monitor.html")).read_text()
     assert "Fixed and broke" in page and "r.fixed" in page and "r.broke" in page
+
+
+def test_spend_ledger_charges_instance_uptime_plus_disk_and_is_what_the_budget_reads(tmp_path):
+    """Checks the spend ledger: running time counted between close ticks, a stop (long gap) not charged, the disk charged for every day since creation, check's exit code at the limit, and a live Budget reporting the ledger's number rather than summed question seconds.
+    Guards against: a budget that sums per-question seconds (overcounting batched questions, missing idle and boot time) or an auto-shutdown that disagrees with the learner."""
+    import subprocess
+    from flotilla.rl.spend import Ledger
+    led = Ledger(tmp_path / "spend.json", usd_per_hour=1.861, disk_gb=150, created=0.0)
+    led.tick(now=0)
+    for t in range(60, 3601, 60):
+        led.tick(now=t)                      # one hour running
+    led.tick(now=3600 + 86400)               # stopped a day: only one tick interval counted
+    assert abs(led.running_hours() - (3600 + 60) / 3600) < 1e-9
+    disk_day = 150 * 0.08 * 12 / 365
+    assert abs(led.spent_usd(now=3600 + 86400) - ((3660 / 3600) * 1.861 + (3600 + 86400) / 86400 * disk_day)) < 1e-9
+    assert Ledger(tmp_path / "spend.json").state["ticks"] == 62    # saved and re-read
+    import time
+    b = Budget(10.0, 1.861, ledger=Ledger(tmp_path / "live.json", created=time.time()))
+    b.charge(5000)                           # a question's own seconds do not count toward spend
+    assert b.seconds == 5000 and b.spent_usd < 5000 / 3600 * 1.861
+    led2 = tmp_path / "chk.json"
+    run = lambda lim: subprocess.run([sys.executable, "-m", "flotilla.rl.spend", "check", "--ledger", str(led2),
+                                      "--limit", str(lim)], capture_output=True, text=True)
+    assert run(1000).returncode == 0 and run(0).returncode == 3
+    assert "spent_usd" in json.loads(run(1000).stdout)
+
+
+def test_cost_sensitivity_reports_flags_for_predicted_costs_and_labels():
+    """Checks the cost sensitivity run on a fake env: every route x0.8/x1.2 and all together for predicted costs, each forced route's labels x0.8/x1.2, picks and escalations changed, accuracy and cost deltas, oracle coverage and cost, and the flag rule (5% picks, 1 point, 10% cost).
+    Guards against: launching the live run on a starting policy whose picks flip with small errors in the cost labels."""
+    from flotilla.rl import sensitivity as sv
+    env, X = _fake_env(120)
+    rep = sv.run(env, X, lam=3e-4, k=2)
+    assert set(rep["a"]) == {f"{r} x{f}" for f in (0.8, 1.2) for r in ROUTES + ["all"]}
+    assert set(rep["b"]) == {f"{r} labels x{f}" for r in sv.FORCED for f in (0.8, 1.2)}
+    for v in list(rep["a"].values()) + list(rep["b"].values()):
+        assert 0 <= v["picks_changed_pct"] <= 100 and isinstance(v["flagged"], list)
+    assert all(v["route_set_unchanged"] for v in rep["b"].values())
+    assert sv.flags({"picks_changed_pct": 6, "policy": {"d_accuracy": 0, "d_cost_pct": 12}}) == [
+        "picks changed 6.0%", "policy cost +12.0%"]
+    assert rep["any_flagged"] == sorted(k for p in ("a", "b") for k, v in rep[p].items() if v["flagged"])
