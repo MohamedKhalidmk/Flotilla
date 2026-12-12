@@ -572,3 +572,90 @@ def test_eval_router_scores_like_the_race(tmp_path, capsys):
     with pytest.raises(ValueError, match="not in router_7"):
         oc.eval_router(["deep_tools"] * 4, test, t)
     assert "router | 75.0 | 142.5" in capsys.readouterr().out
+
+
+def _chain_fixture(tmp_path):
+    import pandas as pd
+    ids, np = _router_fixture(tmp_path)
+    rt = pd.read_parquet(tmp_path / "rt.parquet")
+    ans = {"fast": "1/2", "tools": "0.6", "deep": "\\frac{1}{2}", "vote": "0.5"}
+    for r, a in ans.items():
+        rt[f"{r}_answer"] = [a if i % 2 else ("B" if r != "tools" else "C") for i in range(len(ids))]
+    rt.loc[rt.id == "q0", "vote_answer"] = "b) the second option"
+    rt.to_parquet(tmp_path / "rt.parquet")
+    t = pd.read_parquet(tmp_path / "router_train_7.parquet")
+    tr = [{"id": i, "route": r, "correct": bool(t.at[k, f"{r}_correct"]), "verifier_verdict": "accept",
+           "verifier_attempts": 1, "hit_length": False, "tokens_out": 100, "tokens_in": 50, "model_calls": 1,
+           "tool_calls": 0} for k, i in enumerate(ids) for r in ans if not (r == "tools" and i == "q5")]
+    tr[[k for k, x in enumerate(tr) if x["id"] == "q2" and x["route"] == "deep"][0]]["correct"] = True
+    tr[[k for k, x in enumerate(tr) if x["id"] == "q1" and x["route"] == "fast"][0]] |= {
+        "verifier_verdict": "reject", "verifier_attempts": 2, "hit_length": True}
+    pd.DataFrame(tr).to_parquet(tmp_path / "traces.parquet")
+    for r in ("forced_code", "forced_rules", "self_check"):
+        with open(tmp_path / f"forced_api_{r}.jsonl", "w") as f:
+            for i in ids[:4]:
+                sc = [{"round": 1, "answer": "7", "passed": False, "revised": "8"}] if r == "self_check" else []
+                trace = {"verifier": {"attempts": [{"attempt": 1}, {"attempt": 2}], "verdict": "reject"},
+                         "self_check": sc}
+                f.write(json.dumps({"id": i, "route": r, "final_answer": "1/2" if i != "q0" else "(B)",
+                                    "correct": r == "vote", "tokens_out": 7, "tokens_in": 3, "model_calls": 2,
+                                    "tool_calls": 1, "hit_length": False, "verifier_verdict": "reject",
+                                    "self_check_rounds": len(sc), "trace": trace}) + "\n")
+    return ids, dict(pool=str(tmp_path / "pool.parquet"), router_table=str(tmp_path / "rt.parquet"),
+                     forced500=str(tmp_path / "f500.json"), traces=str(tmp_path / "traces.parquet"))
+
+
+def test_chain_env_joins_runs_signals_and_agreement(tmp_path, capsys):
+    """Checks chain_env: one row per (id, route) with router_train_7's correct and cost_s, normalized answers, regular-route signals from the traces and forced-route signals from the API records (verifier attempts, self_check flags), every route pair's agreement (sympy for math, None without a saved run), and router_data's split.
+    Guards against: an offline chain policy trained on verdicts, costs or splits that differ from the router's, or on answers compared as raw strings."""
+    ids, paths = _chain_fixture(tmp_path)
+    env = oc.chain_env(str(tmp_path), **paths)
+    d = oc.router_data(str(tmp_path), **{k: v for k, v in paths.items() if k != "traces"})
+    assert env["ids"] == d["ids"] and env["test_ids"] == d["test_ids"] and env["train_ids"] == d["train_ids"]
+    runs, ag = env["runs"], env["agree"]
+    assert len(runs) == 400 * 7 and len(ag) == 400 * 21 and env["routes"][0] == "fast"
+    f1 = runs.loc[("q1", "fast")]
+    assert f1.correct is True and f1.cost_s == 10.0 and f1.verifier_attempts == 2 and f1.hit_length
+    assert f1.norm_answer == "1/2" and f1.self_check_rounds != f1.self_check_rounds   # NaN: not self_check
+    assert runs.loc[("q2", "deep")].correct is False          # router_train_7's verdict, not the trace's
+    sc = runs.loc[("q1", "self_check")]
+    assert sc.has_run and sc.verifier_attempts == 2 and sc.self_check_failed and sc.self_check_revised
+    assert not runs.loc[("q9", "self_check")].has_run and runs.loc[("q0", "forced_code")].norm_answer == "B"
+    a = ag.set_index(["id", "route_a", "route_b"]).answers_agree
+    assert a[("q1", "fast", "deep")] is True and a[("q1", "fast", "tools")] is False   # 1/2 vs \frac{1}{2}; 0.6
+    assert a[("q0", "fast", "vote")] is True and a[("q0", "fast", "tools")] is False   # B vs "b) ..."; C
+    assert a[("q5", "fast", "tools")] is None and a[("q9", "fast", "self_check")] is None
+    assert a[("q0", "fast", "forced_code")] is True
+    out = capsys.readouterr().out
+    assert "self_check 4" in out and "'deep': 1" in out
+
+
+def test_eval_chain_scores_stop_or_escalate_like_eval_router(tmp_path, capsys):
+    """Checks eval_chain: the final route's verdict, step 1 cost plus the escalation's, escalation rate, the same baselines as eval_router, and refusals (unknown route, escalating to the step-1 route).
+    Guards against: chain results scored on another scale than the router race, or a chain that 'escalates' to the run it already has."""
+    import pytest
+    ids, paths = _chain_fixture(tmp_path)
+    env = oc.chain_env(str(tmp_path), sympy=False, **paths)
+    test = ["q0", "q1", "q2", "q3"]
+    res = oc.eval_chain(["fast"] * 4, ["vote", "stop", "self_check", "stop"], test, env)
+    c = res["chain"]
+    assert c["accuracy"] == 75.0 and c["escalation_rate"] == 50.0 and c["mean_cost_s"] == (510 + 10 + 60 + 10) / 4
+    assert c["escalated_to"] == {"vote": 25.0, "self_check": 25.0} and res["unavailable"] == []
+    assert res["always_vote"]["accuracy"] == 100.0 and res["always_deep"]["accuracy"] == 0.0
+    assert oc.eval_chain({i: "fast" for i in test}, {i: "stop" for i in test}, test, env)["chain"]["accuracy"] == 50.0
+    with pytest.raises(ValueError, match="cannot be rerun"):
+        oc.eval_chain(["deep"] * 4, ["deep"] * 4, test, env)
+    with pytest.raises(ValueError, match="not in the route set"):
+        oc.eval_chain(["fast"] * 4, ["deep_tools"] * 4, test, env)
+    assert "chain | 75.0" in capsys.readouterr().out
+
+
+def test_norm_answer_makes_answers_comparable_across_routes():
+    """Checks norm_answer: math option letters become the option's value, LaTeX and plain forms meet, science_mc keeps the letter, code drops fences and blank lines, empty answers are None.
+    Guards against: agreement signals that call equal answers different because of formatting."""
+    q = "Pick.\nA. 0.10\nB. 0.25"
+    assert oc.norm_answer("math", "B", q) == oc.norm_answer("math", "0.25", q) == "0.25"
+    assert oc.norm_answer("math", "$\\text{40}$") == "40" and oc.norm_answer("science_mc", " c) x") == "C"
+    assert oc.norm_answer("code", "```python\nx = 1  \n\nprint(x)\n```") == "x = 1\nprint(x)"
+    assert oc.norm_answer("instruction", "Hello   World") == "hello world" and oc.norm_answer("math", None) is None
+    assert oc.answers_agree("math", "1/2", "\\frac{1}{2}") and not oc.answers_agree("math", "1/2", None)

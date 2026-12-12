@@ -1025,6 +1025,193 @@ def eval_router(picks, test_ids, table, route_set: str = "router_7") -> dict:
     return res
 
 
+# ------------------------------------------------------------------ offline chain environment (2026-12-12)
+CHAIN_SIGNALS = ["verifier_verdict", "verifier_attempts", "hit_length", "tokens_out", "tokens_in", "model_calls",
+                 "tool_calls", "self_check_rounds", "self_check_failed", "self_check_revised"]
+
+
+def norm_answer(task_type: str, answer, question: str = "") -> str | None:
+    """A final answer in a form comparable across routes: math through the grader's canonical form (an option letter
+    becomes that option's value), science_mc its letter ("(B)" and "b) ..." are B), code the fenced program with blank lines and
+    trailing spaces dropped, instruction lower case with spaces collapsed. None for no answer."""
+    import re
+    from flotilla.core.scoring import strip_fence
+    from flotilla.routers import label_loop as ll
+    if answer is None or answer != answer or not str(answer).strip():
+        return None
+    a = str(answer).strip()
+    if task_type == "science_mc":
+        m = re.match(r"[\W_]*([A-Za-z])", a)
+        return m.group(1).upper() if m else a.upper()[:1]
+    if task_type == "code":
+        return "\n".join(l.rstrip() for l in strip_fence(a).splitlines() if l.strip())
+    if task_type == "math":
+        letter = a.strip("()").upper()
+        opts = ll._options(question or "")
+        if len(letter) == 1 and letter in opts:
+            a = opts[letter]
+        return ll._plain(ll._canon(a))
+    return re.sub(r"\s+", " ", a.lower())
+
+
+def answers_agree(task_type: str, a: str | None, b: str | None, sympy: bool = True) -> bool:
+    """Two normalized answers name the same answer: equal, or (math, sympy=True, both under 300 characters) sympy
+    finds them equivalent, as vote groups math answers. False when either is missing."""
+    if a is None or b is None:
+        return False
+    if a == b:
+        return True
+    if sympy and task_type == "math" and len(a) < 300 and len(b) < 300:
+        from flotilla.core import tools
+        try:
+            return bool(tools.sympy_check(a, b)["ok"])
+        except Exception:
+            return False
+    return False
+
+
+def _forced_signals(rec: dict) -> dict:
+    t = rec.get("trace") or {}
+    ver = t.get("verifier") or {}
+    sc = t.get("self_check") or []
+    ans = str(rec.get("final_answer") or "").strip()
+    return {"verifier_verdict": rec.get("verifier_verdict"),
+            "verifier_attempts": len(ver["attempts"]) if ver.get("attempts") is not None else None,
+            "hit_length": bool(rec.get("hit_length")), "tokens_out": rec.get("tokens_out"),
+            "tokens_in": rec.get("tokens_in"), "model_calls": rec.get("model_calls"),
+            "tool_calls": rec.get("tool_calls"), "self_check_rounds": rec.get("self_check_rounds", len(sc)),
+            "self_check_failed": any(x.get("passed") is False for x in sc) if sc else None,
+            "self_check_revised": any(x.get("revised") is not None and str(x["revised"]).strip() != ans for x in sc)
+            if sc else None}
+
+
+def chain_env(out_dir: str, table: str | None = None, route_set: str = "router_7", traces: str | None = None,
+              pool: str | None = None, router_table: str | None = None, forced500: str | None = None,
+              sympy: bool = True) -> dict:
+    """Saved runs as an offline environment for a step-1 route then a "stop or escalate" step 2. Same ids, train ids
+    and test300 as router_data. Returns {"ids", "train_ids", "test_ids", "routes", "task_type", "table" (as
+    router_data), "runs", "agree"}:
+    - runs: one row per (id, route), indexed by (id, route): correct and cost_s exactly as router_train_7, answer
+      (the final answer as given), norm_answer (comparable across routes, see norm_answer), has_run, and the signals
+      known when that route finishes (CHAIN_SIGNALS): verifier_verdict, verifier_attempts, hit_length, tokens_out,
+      tokens_in, model_calls, tool_calls, and for self_check its rounds, whether a round failed its check and whether
+      a round revised the answer (None on other routes).
+    - agree: one row per (id, route_a, route_b), every pair in route-set order: answers_agree (normalized final
+      answers equal; math also by sympy equivalence unless sympy=False), None when a route has no saved run.
+    Regular routes (fast, tools, deep, vote): signals from regular_route_traces.parquet, answers from router_table
+    (<route>_answer); forced routes: the API records in out_dir (forced_api_<route>.jsonl, the last record per id, the
+    ones router_train_7 was built from). traces, pool, router_table, forced500: local paths; read from the private HF
+    datasets when omitted. Refuses GPQA."""
+    import pandas as pd
+    from itertools import combinations
+    from flotilla.routers import route_picker as rp
+    from flotilla.routers import route_set as rs_mod
+    rs = rs_mod.load(route_set)
+    routes = [r["route"] for r in rs["routes"]]
+    if pool is None or router_table is None or forced500 is None or traces is None:
+        from huggingface_hub import hf_hub_download
+        get = lambda repo, f: hf_hub_download(f"mohamedkhaledmk7/{repo}", f, repo_type="dataset")
+        pool = pool or get("flotilla-pool", "pool_1450.parquet")
+        router_table = router_table or get("flotilla-router-data", "router_table.parquet")
+        forced500 = forced500 or get("flotilla-pool", "forced500_ids.json")
+        traces = traces or get("flotilla-router-data", "regular_route_traces.parquet")
+    d = router_data(out_dir, table=table, pool=pool, router_table=router_table, forced500=forced500)
+    ids, t, texts, tt = d["ids"], d["table"].set_index("id"), d["texts"], d["task_type"]
+    rt = pd.read_parquet(router_table).set_index("id")
+    tr = pd.read_parquet(traces)
+    rp.gpqa_check(tr)
+    tr = {(r["id"], r["route"]): r for r in tr.to_dict("records")}
+    rows, mismatch = [], {}
+    for spec in rs["routes"]:
+        r = spec["route"]
+        if spec["cost"] == "gpu_wall":
+            got = {}
+            for i in ids:
+                x = tr.get((i, r))
+                if x is not None:
+                    got[i] = ({k: x.get(k) for k in CHAIN_SIGNALS[:7]} | {k: None for k in CHAIN_SIGNALS[7:]},
+                              rt.at[i, f"{r}_answer"] if f"{r}_answer" in rt and i in rt.index else None, x.get("correct"))
+        else:
+            recs = {x["id"]: x for x in load_records(route_out(out_dir, r), r)}
+            got = {i: (_forced_signals(x), x.get("final_answer"), x.get("correct")) for i, x in recs.items()}
+        for i in ids:
+            sig, ans, c_run = got.get(i, ({k: None for k in CHAIN_SIGNALS}, None, None))
+            c = t.at[i, f"{r}_correct"]
+            c = None if c is None or c != c else bool(c)
+            if i in got and c is not None and c_run is not None and bool(c_run) != c:
+                mismatch[r] = mismatch.get(r, 0) + 1
+            cost = t.at[i, f"{r}_cost_s"]
+            rows.append({"id": i, "route": r, "correct": c, "cost_s": None if cost != cost else float(cost),
+                         "has_run": i in got, "answer": ans, "norm_answer": norm_answer(tt[i], ans, texts[i]), **sig})
+    runs = pd.DataFrame(rows).set_index(["id", "route"])
+    na = runs["norm_answer"].to_dict()
+    has = runs["has_run"].to_dict()
+    agree = [{"id": i, "route_a": a, "route_b": b,
+              "answers_agree": answers_agree(tt[i], na[(i, a)], na[(i, b)], sympy) if has[(i, a)] and has[(i, b)]
+              else None} for i in ids for a, b in combinations(routes, 2)]
+    agree = pd.DataFrame(agree)
+    print(f"chain_env: {len(ids)} questions x {len(routes)} routes; saved runs per route: "
+          + ", ".join(f"{r} {int(runs.xs(r, level='route').has_run.sum())}" for r in routes))
+    if mismatch:
+        print(f"note: the saved run's own verdict differs from router_train_7 on {mismatch} (correct is "
+              "router_train_7's)")
+    return {"ids": ids, "train_ids": d["train_ids"], "test_ids": d["test_ids"], "routes": routes, "task_type": tt,
+            "table": d["table"], "runs": runs, "agree": agree}
+
+
+def eval_chain(step1, step2, test_ids, env: dict) -> dict:
+    """Scores a two-step chain on the test questions as eval_router scores one pick: step1 a route per question,
+    step2 per question "stop" or a route to escalate to (its answer replaces step 1's). Accuracy is the final
+    route's verdict (no verdict counts wrong, listed under "unavailable"); cost is step 1's cost_s plus the
+    escalation route's when it escalates (a missing cost adds nothing, as in the race). step1, step2: lists aligned
+    with test_ids or dicts id -> value. Prints and returns {"chain": accuracy, mean_cost_s, escalation_rate %, share
+    of final routes, "escalated_to" share %}, "always_vote", "always_deep", "oracle" (route_picker.baselines on the
+    same questions) and "unavailable"."""
+    from flotilla.routers import route_picker as rp
+    routes = env["routes"]
+    test_ids = list(test_ids)
+    as_list = lambda v: [v[i] for i in test_ids] if isinstance(v, dict) else list(v)
+    s1, s2 = as_list(step1), as_list(step2)
+    if len(s1) != len(test_ids) or len(s2) != len(test_ids):
+        raise ValueError(f"{len(s1)} step1 and {len(s2)} step2 values for {len(test_ids)} test questions")
+    bad = sorted({p for p in s1 if p not in routes} | {p for p in s2 if p != "stop" and p not in routes})
+    if bad:
+        raise ValueError(f"routes not in the route set {routes}: {bad} (step2 takes 'stop' or a route)")
+    same = [i for i, a, b in zip(test_ids, s1, s2) if a == b]
+    if same:
+        raise ValueError(f"step2 escalates to the step-1 route on {len(same)} questions (e.g. {same[:3]}): "
+                         "a saved run cannot be rerun")
+    rows = {r["id"]: r for r in env["table"].to_dict("records")}
+    trow = [rows[i] for i in test_ids]
+    final = [a if b == "stop" else b for a, b in zip(s1, s2)]
+    n = len(trow)
+    right = sum(rp._true(r.get(f"{f}_correct")) for r, f in zip(trow, final))
+    cost = []
+    for r, a, b in zip(trow, s1, s2):
+        c = [float(r[f"{x}_cost_s"]) for x in ([a] if b == "stop" else [a, b]) if rp._ok(r.get(f"{x}_cost_s"))]
+        cost.append(sum(c) if c else None)
+    cost = [c for c in cost if c is not None]
+    esc = [b for b in s2 if b != "stop"]
+    av = rp.available(trow, routes)
+    unavailable = [i for i, f, a in zip(test_ids, final, av) if f not in a]
+    chain = {"n": n, "accuracy": round(100 * right / n, 1) if n else None,
+             "mean_cost_s": round(sum(cost) / len(cost), 1) if cost else None,
+             "escalation_rate": round(100 * len(esc) / n, 1) if n else None,
+             "share": {r: round(100 * sum(f == r for f in final) / n, 1) for r in routes if n and r in final},
+             "escalated_to": {r: round(100 * esc.count(r) / n, 1) for r in routes if r in esc}}
+    res = {"chain": chain, **rp.baselines(trow, routes), "unavailable": unavailable}
+    print(f"{n} test questions; escalated {chain['escalation_rate']}% {chain['escalated_to']}")
+    print("policy | accuracy % | mean cost_s | final route share %")
+    for k in ("chain", "always_vote", "always_deep", "oracle"):
+        if k in res:
+            e = res[k]
+            print(f"{k} | {e['accuracy']} | {e['mean_cost_s']} | {e['share']}")
+    if unavailable:
+        print(f"{len(unavailable)} final routes have no verdict or cost on that question (counted wrong): "
+              f"{unavailable[:5]}")
+    return res
+
+
 def race_routers(out_dir: str, table: str | None = None, kinds=("mlp", "lr", "tabpfn"), save: bool = True, **kw) -> dict:
     """flotilla/routers/route_picker.race on router_train_7.parquet in out_dir (or table): pool questions and test300
     from the private HF datasets, question embeddings cached in <out_dir>/embeddings/ (keyed by encoder and ids).

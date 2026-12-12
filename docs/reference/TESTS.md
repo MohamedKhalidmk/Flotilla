@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-167 tests in 20 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+170 tests in 20 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -158,6 +158,9 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_route_set_config_is_the_decision_and_oracle_cost_takes_the_cheapest_right_route` | Checks that configs/route_sets/router_7.json holds the 7 decided routes (fast, tools, deep, vote, forced_code, forced_rules, self_check) and its 3 drops, and that oracle_cost takes the cheapest right route per question. | the router choosing from a route list that drifts from the decision record, or an oracle cost that counts wrong or missing routes. |
 | `test_router_data_returns_the_race_split_and_cached_embeddings` | Checks router_data: ids, texts, table, task types, train ids = train split minus test300, test300 as the race draws it, and the embeddings race_routers cached (None when not cached). | a hand-trained router using a different split or test set than the race it is compared with. |
 | `test_eval_router_scores_like_the_race` | Checks eval_router: accuracy, mean cost and pick share of the given picks (list or dict), always_vote, always_deep and the oracle on the same questions, an unknown route refused, a pick with no verdict counted wrong and listed. | hand-trained routers scored differently from race_routers' numbers. |
+| `test_chain_env_joins_runs_signals_and_agreement` | Checks chain_env: one row per (id, route) with router_train_7's correct and cost_s, normalized answers, regular-route signals from the traces and forced-route signals from the API records (verifier attempts, self_check flags), every route pair's agreement (sympy for math, None without a saved run), and router_data's split. | an offline chain policy trained on verdicts, costs or splits that differ from the router's, or on answers compared as raw strings. |
+| `test_eval_chain_scores_stop_or_escalate_like_eval_router` | Checks eval_chain: the final route's verdict, step 1 cost plus the escalation's, escalation rate, the same baselines as eval_router, and refusals (unknown route, escalating to the step-1 route). | chain results scored on another scale than the router race, or a chain that 'escalates' to the run it already has. |
+| `test_norm_answer_makes_answers_comparable_across_routes` | Checks norm_answer: math option letters become the option's value, LaTeX and plain forms meet, science_mc keeps the letter, code drops fences and blank lines, empty answers are None. | agreement signals that call equal answers different because of formatting. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 
