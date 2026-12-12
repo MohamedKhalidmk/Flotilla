@@ -13,7 +13,9 @@ tokens back to run-03 H100 seconds for reporting (H100_S_PER_TOKEN * cost_tokens
 runs). cost_unit "seconds" restores the old cost (cost = cost_s)."""
 import json
 import math
+import threading
 import time
+import urllib.error
 import urllib.request
 
 SIGNALS = ["verifier_verdict", "verifier_attempts", "hit_length", "tokens_out", "tokens_in", "model_calls",
@@ -84,21 +86,35 @@ class Budget:
 
     def __init__(self, limit_usd: float, usd_per_gpu_hour: float, ledger=None):
         self.limit_usd, self.rate, self.ledger, self.seconds = limit_usd, usd_per_gpu_hour, ledger, 0.0
+        self._lock = threading.Lock()      # the learner's concurrent questions charge and read it from threads
+
+    def __getstate__(self):
+        return {k: v for k, v in self.__dict__.items() if k != "_lock"}
+
+    def __setstate__(self, d):
+        self.__dict__.update(d)
+        self._lock = threading.Lock()
 
     def charge(self, cost_s: float | None) -> None:
-        self.seconds += float(cost_s or 0)
-        if self.ledger is not None:
-            self.ledger.tick()
+        with self._lock:
+            self.seconds += float(cost_s or 0)
+            if self.ledger is not None:
+                self.ledger.tick()
 
     @property
     def spent_usd(self) -> float:
-        if self.ledger is not None:
-            return self.ledger.spent_usd()
-        return self.seconds / 3600 * self.rate
+        with self._lock:
+            if self.ledger is not None:
+                return self.ledger.spent_usd()
+            return self.seconds / 3600 * self.rate
 
     @property
     def left_usd(self) -> float:
         return self.limit_usd - self.spent_usd
+
+
+class Draining(RuntimeError):
+    """The API answered 503: the instance is draining (stopping). The question was not answered."""
 
 
 class ReplayEnv:
@@ -151,8 +167,13 @@ class LiveEnv:
                            "route": route}).encode()
         req = urllib.request.Request(self.api + "/run", body, {"Content-Type": "application/json"})
         t0 = time.time()
-        with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
-            rec = json.loads(resp.read())
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                rec = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            if e.code == 503:
+                raise Draining(f"{q['id']} {route}: API draining (503)") from e
+            raise
         cost = float(rec.get("wall_seconds") or (time.time() - t0))
         self.budget.charge(cost)
         return self.record(q, rec, cost, oc)

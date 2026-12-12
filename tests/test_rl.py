@@ -343,3 +343,125 @@ def test_token_cost_relabels_replay_and_live_runs_while_the_budget_still_charges
     assert rows[0]["cost_unit"] == "tokens" and rows[0]["lam"] == LAM_TOKENS
     run = json.loads(open(tmp_path / "dry" / "runs.jsonl").readline())
     assert run["cost"] == run["cost_tokens"] == 100 + E.TOKEN_W * 50 and run["wall_seconds"] > 0
+
+
+# windows of the fake-env dry run (window 20, ref_frac 0.2, passes 3, seed 3) from the serial learner before
+# --concurrency (commit 5c8f3ce): window, stage, accuracy, cost_s, cost_tokens, escalation_share, explore_share
+SERIAL_GOLDEN = [[1, 1, 93.75, 292.5, 109.0, 0.0, 31.2], [2, 1, 87.5, 277.5, 109.0, 0.0, 18.8],
+                 [3, 1, 81.25, 275.0, 109.0, 0.0, 37.5], [4, 1, 81.25, 235.62, 109.0, 0.0, 25.0],
+                 [5, 1, 68.75, 235.62, 109.0, 0.0, 6.2], [6, 2, 85.0, 240.0, 147.2, 35.0, 0.0],
+                 [7, 2, 95.0, 340.0, 174.4, 60.0, 10.0], [8, 2, 85.0, 320.0, 168.9, 55.0, 0.0],
+                 [9, 2, 85.0, 340.0, 174.4, 60.0, 10.0], [10, 2, 95.0, 340.0, 174.4, 60.0, 5.0],
+                 [11, 3, 85.0, 295.0, 185.3, 70.0, 25.0], [12, 3, 75.0, 381.0, 218.0, 100.0, 40.0],
+                 [13, 3, 85.0, 275.0, 179.8, 65.0, 30.0], [14, 3, 85.0, 255.0, 174.4, 60.0, 25.0],
+                 [15, 3, 85.0, 309.0, 179.8, 65.0, 25.0], [16, 3, 75.0, 351.0, 201.7, 85.0, 30.0],
+                 [17, 3, 90.0, 389.0, 201.7, 85.0, 15.0], [18, 3, 50.0, 225.5, 190.8, 75.0, 35.0],
+                 [19, 4, 75.0, 355.0, 201.7, 70.0, 30.0], [20, 4, 80.0, 249.0, 163.5, 50.0, 15.0],
+                 [21, 4, 85.0, 352.0, 196.2, 70.0, 20.0], [22, 4, 80.0, 349.5, 196.2, 75.0, 20.0],
+                 [23, 4, 90.0, 260.0, 152.6, 40.0, 5.0], [24, 4, 90.0, 253.5, 174.4, 50.0, 20.0]]
+
+
+def _window_ids(run_dir):
+    by = {}
+    for r in map(json.loads, open(Path(run_dir) / "runs.jsonl")):
+        by.setdefault(r["window"], set()).add(r["id"])
+    return by
+
+
+def test_concurrency_1_is_the_serial_learner_and_8_answers_the_same_windows(tmp_path):
+    """Checks --concurrency: 1 reproduces the serial learner's dry run exactly (every window's stage, accuracy, costs, escalation and exploration as before the change); 8 in flight with per-question generators answers the same questions in every window with near-identical metrics; with the same per-question generators and no mid-window refit, 1 and 8 give identical results.
+    Guards against: batching the live run silently changing what the learner decides, or mixing up which question a result belongs to."""
+    env, X = _fake_env()
+    kw = dict(window=20, ref_frac=0.2, env=env, X=X, passes=3, seed=3)
+    lr.dry_run("unused", str(tmp_path / "c1"), concurrency=1, **kw)
+    rows = metrics.read_rows(tmp_path / "c1")
+    got = [[r["window"], r["stage"], r["accuracy"], r["cost_s"], r["cost_tokens"], r["escalation_share"],
+            r["explore_share"]] for r in rows]
+    assert got == SERIAL_GOLDEN
+    lr.dry_run("unused", str(tmp_path / "c8"), concurrency=8, **kw)
+    r8 = metrics.read_rows(tmp_path / "c8")
+    w1, w8 = _window_ids(tmp_path / "c1"), _window_ids(tmp_path / "c8")
+    common = min(len(rows), len(r8))
+    assert common >= 20 and all(w1[w] == w8[w] for w in range(1, common + 1))
+    acc = lambda rs: np.mean([r["accuracy"] for r in rs[:common]])
+    assert abs(acc(rows) - acc(r8)) < 5
+    out = {}
+    for c in (1, 8):
+        pol = lr.offline_policy(env, X, env["train_ids"], seed=3)
+        stream = [{"id": i, "task_type": "math"} for i in env["ids"][80:200]]
+        learn = lr.Learner(pol, ReplayEnv(env, Budget(1e9, 1.0)), stream, X, str(tmp_path / f"q{c}"), window=20,
+                           ref_frac=0.2, auto_decision="next", seed=3, concurrency=c, refit_every=0,
+                           question_rng=True)
+        out[c] = [{k: m[k] for k in ("accuracy", "cost_s", "cost_tokens", "pick_share", "escalation_share")}
+                  for m in learn.run()]
+        out[c, "runs"] = [(r["id"], r["route"]) for r in map(json.loads, open(tmp_path / f"q{c}" / "runs.jsonl"))]
+    assert out[1] == out[8] and out[1, "runs"] == out[8, "runs"]
+
+
+class _SlowEnv(ReplayEnv):
+    """ReplayEnv whose runs take time and count how many overlap; ids in drain answer 503 once."""
+
+    def __init__(self, env, budget, sleep_s=0.03, drain=()):
+        super().__init__(env, budget)
+        import threading
+        self.sleep_s, self.lock, self.now, self.peak, self.calls = sleep_s, threading.Lock(), 0, 0, []
+        self.drain = set(drain)
+
+    def run(self, q, route):
+        import time
+        from flotilla.rl.env import Draining
+        with self.lock:
+            if q["id"] in self.drain:
+                self.drain.discard(q["id"])
+                raise Draining(q["id"])
+            self.now += 1
+            self.peak = max(self.peak, self.now)
+            self.calls.append((q["id"], route))
+        time.sleep(self.sleep_s)
+        with self.lock:
+            self.now -= 1
+        return super().run(q, route)
+
+
+def test_concurrent_window_overlaps_runs_records_each_once_and_retries_a_drained_question(tmp_path):
+    """Checks the concurrent window with a slow env: up to N runs overlap, every run is logged once and observed once, every question of the window is answered once and in question-index order, and a question whose API answered 503 (draining) is not counted, stops new starts, and is retried first in the next window.
+    Guards against: lost or doubled results under threads, or a draining instance's half-answered question counted as answered."""
+    env, X = _fake_env(60)
+    stream = [{"id": i, "task_type": "math"} for i in env["ids"][:40]]
+    slow = _SlowEnv(env, Budget(1e9, 1.0))
+    learn = lr.Learner(Policy(ROUTES), slow, stream, X, str(tmp_path / "a"), window=20, ref_frac=0.2,
+                       auto_decision="next", concurrency=4)
+    learn.run(max_windows=2)
+    assert 1 < slow.peak <= 4
+    runs = [(r["id"], r["route"]) for r in map(json.loads, open(tmp_path / "a" / "runs.jsonl"))]
+    assert sorted(runs) == sorted(slow.calls) and len(runs) == len(set(runs))
+    assert sum(len(d) for d in learn.policy.data.values()) == len(runs)
+    ids = [r["id"] for r in map(json.loads, open(tmp_path / "a" / "runs.jsonl"))]
+    assert list(dict.fromkeys(ids)) == [q["id"] for q in stream]
+    assert learn.state["questions_done"] == 40
+    slow2 = _SlowEnv(env, Budget(1e9, 1.0), drain=[stream[5]["id"]])
+    l2 = lr.Learner(Policy(ROUTES), slow2, stream, X, str(tmp_path / "b"), window=20, ref_frac=0.2,
+                    auto_decision="repeat", concurrency=4)
+    m = l2.step_window()
+    assert "draining" in m["halted"] and l2.state["retry"][0]["id"] == stream[5]["id"]
+    assert m["questions_done"] < 20 and stream[5]["id"] not in {i for i, _ in slow2.calls}
+    l2.step_window()
+    assert stream[5]["id"] in {i for i, _ in slow2.calls} and not l2.state["retry"]
+
+
+def test_budget_rule_stops_new_questions_mid_window_and_keeps_the_rest_queued(tmp_path):
+    """Checks the dispatch rule: a question starts only while spent + (in flight + 1) x the running mean cost of a finished question stays within the limit; once it fails no new run starts, the questions in flight finish, the unstarted ones stay in the stream for later, and the learner pauses for a decision.
+    Guards against: concurrent questions pushing spend past the budget, or a budget stop silently dropping questions."""
+    env, X = _fake_env(60)
+    stream = [{"id": i, "task_type": "math"} for i in env["ids"][:20]]
+    calls = []
+    for c in (1, 4):
+        slow = _SlowEnv(env, Budget(0.02, 1.0), sleep_s=0.01)   # $1/h: fast's 10 s = $0.0028
+        learn = lr.Learner(Policy(ROUTES), slow, stream, X, str(tmp_path / f"c{c}"), window=20, ref_frac=0,
+                           pause_hook=lambda: calls.append(1), concurrency=c)
+        learn.wait_for_decision = lambda poll_s=0: "stop"
+        learn.run(max_windows=1)
+        started = len({i for i, _ in slow.calls})
+        assert 0 < started < 20 and learn.state["pos"] == started and learn.state["done"]
+        assert "budget limit reached" in learn.state["last_decision"]
+        assert slow.budget.spent_usd <= 0.02 + 4 * 400 / 3600   # at most the questions in flight past the limit

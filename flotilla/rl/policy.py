@@ -61,20 +61,21 @@ class Ensemble:
         from sklearn.linear_model import LogisticRegression, Ridge
         rng = np.random.default_rng(self.seed * 1000 + round_)
         n = len(y)
-        self.models = []
+        models = []      # built aside, then swapped in: readers never see a half-fit ensemble
         for _ in range(self.k):
             if n == 0:
-                self.models.append(_Const(self.prior if self.kind == "clf" else 0.0))
+                models.append(_Const(self.prior if self.kind == "clf" else 0.0))
                 continue
             idx = rng.integers(0, n, n)
             Xb, yb = X[idx], y[idx]
             if self.kind == "clf":
                 if len(set(yb.tolist())) < 2:
-                    self.models.append(_Const((yb.sum() + self.prior) / (len(yb) + 1)))
+                    models.append(_Const((yb.sum() + self.prior) / (len(yb) + 1)))
                 else:
-                    self.models.append(LogisticRegression(max_iter=500).fit(Xb, yb))
+                    models.append(LogisticRegression(max_iter=500).fit(Xb, yb))
             else:
-                self.models.append(Ridge(alpha=1.0).fit(Xb, yb) if n >= 5 else _Const(float(np.mean(yb))))
+                models.append(Ridge(alpha=1.0).fit(Xb, yb) if n >= 5 else _Const(float(np.mean(yb))))
+        self.models = models
         return self
 
     def all(self, X: np.ndarray) -> np.ndarray:
@@ -127,41 +128,43 @@ class Policy:
                           self.round)
 
     # -------------------------------------------------------------- decisions
-    def _draw(self, ens: Ensemble, X: np.ndarray, explore: bool) -> tuple[np.ndarray, np.ndarray]:
+    def _draw(self, ens: Ensemble, X: np.ndarray, explore: bool, rng=None) -> tuple[np.ndarray, np.ndarray]:
+        """One Thompson draw (a random copy) or the ensemble mean. rng: the question's own generator (the learner
+        gives each question one, so concurrent questions draw the same samples as serial ones); default self.rng."""
         a = ens.all(X)
-        pick = a[self.rng.integers(0, len(a))] if explore else a.mean(0)
+        pick = a[(rng or self.rng).integers(0, len(a))] if explore else a.mean(0)
         return pick, a.mean(0)
 
-    def route_scores(self, x: np.ndarray, routes=None, explore: bool = True) -> dict:
+    def route_scores(self, x: np.ndarray, routes=None, explore: bool = True, rng=None) -> dict:
         """{route: (sampled p, sampled cost, mean p, mean cost)} for one question (cost in the policy's unit)."""
         X = x[None, :]
         out = {}
         for r in routes or self.routes:
-            p, pm = self._draw(self.p[r], X, explore)
-            lc, lcm = self._draw(self.c[r], X, explore)
+            p, pm = self._draw(self.p[r], X, explore, rng)
+            lc, lcm = self._draw(self.c[r], X, explore, rng)
             out[r] = (float(p[0]), float(np.expm1(max(lc[0], 0))), float(pm[0]), float(np.expm1(max(lcm[0], 0))))
         return out
 
-    def pick(self, x: np.ndarray, allowed=None, explore: bool = True) -> tuple[str, bool]:
+    def pick(self, x: np.ndarray, allowed=None, explore: bool = True, rng=None) -> tuple[str, bool]:
         """Step 1: the route with the highest sampled p - lam * cost; explored = it differs from the greedy pick."""
-        s = self.route_scores(x, allowed, explore)
+        s = self.route_scores(x, allowed, explore, rng)
         best = max(s, key=lambda r: s[r][0] - self.lam * s[r][1])
         greedy = max(s, key=lambda r: s[r][2] - self.lam * s[r][3])
         return best, best != greedy
 
-    def p_right(self, x: np.ndarray, route: str, rec: dict, explore: bool = True) -> float:
-        p, _ = self._draw(self.flip, self.flip_features(x, route, rec)[None, :], explore)
+    def p_right(self, x: np.ndarray, route: str, rec: dict, explore: bool = True, rng=None) -> float:
+        p, _ = self._draw(self.flip, self.flip_features(x, route, rec)[None, :], explore, rng)
         return float(p[0])
 
     def escalate(self, x: np.ndarray, route: str, rec: dict, targets: list[str], explore: bool = True,
-                 threshold: float | None = None) -> tuple[str, float]:
+                 threshold: float | None = None, rng=None) -> tuple[str, float]:
         """Step 2: "stop" or the target with the largest positive sampled gain p_b - p_right - lam * cost_b.
         threshold (stage 2's first window): escalate to targets[0] when P(right) < threshold. Returns
         (decision, P(right))."""
-        pr = self.p_right(x, route, rec, explore)
+        pr = self.p_right(x, route, rec, explore, rng)
         if threshold is not None:
             return (targets[0] if pr < threshold else "stop"), pr
-        s = self.route_scores(x, targets, explore)
+        s = self.route_scores(x, targets, explore, rng)
         gain = {b: s[b][0] - pr - self.lam * s[b][1] for b in targets if b != route}
         if not gain:
             return "stop", pr
