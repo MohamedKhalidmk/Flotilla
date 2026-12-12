@@ -1,0 +1,16 @@
+{
+ "name": "router_7",
+ "decided": "2026-12-11, docs/decisions/route-set-2026-12-11.md",
+ "cost_kinds": {"gpu_wall": "real GPU wall seconds per question (router_table.parquet <route>_wall_seconds)",
+                "tabpfn_pilot": "TabPFN trained on the route's 153 GPU pilot wall seconds, applied to its API records"},
+ "routes": [
+  {"route": "fast", "cost": "gpu_wall"},
+  {"route": "tools", "cost": "gpu_wall"},
+  {"route": "deep", "cost": "gpu_wall"},
+  {"route": "vote", "cost": "gpu_wall"},
+  {"route": "forced_code", "cost": "tabpfn_pilot"},
+  {"route": "forced_rules", "cost": "tabpfn_pilot"},
+  {"route": "self_check", "cost": "tabpfn_pilot"}
+ ],
+ "dropped": ["deep_tools", "vote_tools", "forced_sympy"]
+}

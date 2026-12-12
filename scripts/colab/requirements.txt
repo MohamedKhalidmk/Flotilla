@@ -2,6 +2,7 @@
 huggingface_hub>=1.0
 datasets>=3.0          # ready-to-load Parquet tables (configs: blocks)
 scikit-learn>=1.5
+pandas>=2.0         # build_cost_labels (Colab has it)
 sympy>=1.13
 math-verify>=0.7
 langdetect>=1.0.9

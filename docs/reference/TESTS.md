@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-157 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+159 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -154,6 +154,8 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_rerun_ids_backs_up_removes_reruns_and_reports` | Checks rerun_ids: a timestamped backup, only the given ids of that route removed and rerun, before/after accuracy printed, max_cost capping the rerun only. | losing the old answers, rerunning or deleting the wrong records, or a cap counted against the file's earlier spend. |
 | `test_forced_rules_mc_question_reaches_constraint_check_without_constrained_response` | Checks a science_mc question through the real forced_rules route (fake model listing constrained_response): constraint_check runs with no rule, the model sees no constrained_response, the drop is logged and stamped. | a rules path that skips the multiple-choice drop, as in the 2026-12-11 rerun (mmlupro-10662 checked "I" three times). |
 | `test_runner_refuses_stale_code` | Checks that stale_modules finds a loaded flotilla module whose file changed after import, that the runner and rerun_ids then stop before writing or backing up anything, and that a notebook patch does not count. | a git pull in a running Colab kernel leaving the old rules step in memory while the run looks up to date. |
+| `test_build_cost_labels_one_row_per_question_with_gpu_and_tabpfn_costs` | Checks build_cost_labels on a fake pool: gpu_wall routes keep run-03's wall seconds and verdicts, forced routes get the fake TabPFN's smeared prediction (the pilot's mean seconds) from 19 features, API verdicts, forced_rules science_mc flagged, a missing API record left empty, parquet saved, oracles printed. | a cost table mixing up routes or units, training on the wrong route's pilot times, or dropping the uncertainty flag. |
+| `test_route_set_config_is_the_decision_and_oracle_cost_takes_the_cheapest_right_route` | Checks that configs/route_sets/router_7.json holds the 7 decided routes (fast, tools, deep, vote, forced_code, forced_rules, self_check) and its 3 drops, and that oracle_cost takes the cheapest right route per question. | the router choosing from a route list that drifts from the decision record, or an oracle cost that counts wrong or missing routes. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 

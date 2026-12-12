@@ -9,6 +9,7 @@ pytest==9.2.0
 httpx==0.29.0
 # research and grading
 numpy
+pandas
 sympy>=1.13
 math-verify>=0.7
 langdetect>=1.0.9

@@ -799,3 +799,155 @@ async def rerun_ids(route: str, ids, out_dir: str, tests: dict | None, max_cost:
     print(f"{route} on the {len(ids)} rerun ids: before {res['before']}, after {res['after']} "
           f"({res['not_rerun']} not rerun: failed or max_cost), rerun cost ${cost:.4f}", flush=True)
     return res
+
+
+# ------------------------------------------------------------------ cost labels for the 7-route set (2026-12-11)
+# The forced-route cost cells' features (Colab notebook, 2026-12-05): 8 numeric columns (5 of them as log1p), log1p of
+# the question length, and one-hot task_type and source over the 1,450 pool (4 + 6): 19 in all.
+COST_NUMERIC = ["tok", "tok_in", "model_calls", "calls", "tool_calls", "hit_length", "retried", "correct"]
+COST_LOG = {"tok", "tok_in", "model_calls", "calls", "tool_calls"}
+
+
+def _cost_frame(recs) -> "pd.DataFrame":
+    """Records (pilot rows or API records) as the cost model's raw columns, indexed by id; the last record of an id
+    wins."""
+    import pandas as pd
+    rows = {}
+    for r in recs:
+        rows[r["id"]] = {"tok": r.get("tokens_out"), "tok_in": r.get("tokens_in"), "model_calls": r.get("model_calls"),
+                         "calls": r.get("calls"), "tool_calls": r.get("tool_calls"),
+                         "hit_length": float(str(r.get("hit_length")) == "True"),
+                         "retried": float(str(r.get("verifier_verdict")) == "reject"),
+                         "correct": float(str(r.get("correct")) == "True"), "sec": r.get("wall_seconds")}
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def cost_design(d, base) -> "pd.DataFrame":
+    """The 19 features for rows d (indexed by id); base: task_type, source and qlen for all 1,450 ids (the one-hot
+    columns come from base, so every frame gets the same columns in the same order)."""
+    import numpy as np
+    import pandas as pd
+    dummies = pd.get_dummies(base[["task_type", "source"]].astype(str), dtype=float).columns
+    d = d.join(base, how="left")
+    X = pd.DataFrame(index=d.index)
+    for c in COST_NUMERIC:
+        v = pd.to_numeric(d[c], errors="coerce").astype(float).fillna(0)
+        X["log_" + c if c in COST_LOG else c] = np.log1p(v.clip(lower=0)) if c in COST_LOG else v
+    X["log_qlen"] = np.log1p(d.qlen.fillna(base.qlen.median()))
+    return X.join(pd.get_dummies(d[["task_type", "source"]].astype(str), dtype=float).reindex(columns=dummies,
+                                                                                            fill_value=0))
+
+
+def fit_predict_seconds(make_model, X_train, sec_train, X_new):
+    """The cost cells' recipe: fit on log seconds, predict, and scale back with the mean ratio of real to predicted
+    seconds on the training rows (smearing)."""
+    import numpy as np
+    ly = np.log(np.asarray(sec_train, float))
+    m = make_model()
+    m.fit(X_train.values, ly)
+    fitted = np.asarray(m.predict(X_train.values), float)
+    smear = float(np.mean(np.exp(ly - fitted)))
+    return np.exp(np.asarray(m.predict(X_new.values), float)) * smear
+
+
+def _tabpfn():
+    import os
+    if not os.environ.get("TABPFN_TOKEN"):
+        raise RuntimeError('TABPFN_TOKEN is not set: os.environ["TABPFN_TOKEN"] = userdata.get("tf") in Colab first')
+    import torch
+    from tabpfn import TabPFNRegressor
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    return lambda: TabPFNRegressor(random_state=0, device=dev)
+
+
+def _is_true(v) -> bool:
+    """A verdict cell: True or numpy True; None, NaN and False are not."""
+    return v is not None and v == v and bool(v)
+
+
+def oracle_cost(table, routes) -> dict:
+    """Cheapest-correct oracle over routes: questions with a right route, and the mean cost of the cheapest right
+    route over them (routes with no cost on a row are skipped there)."""
+    import numpy as np
+    best = []
+    for _, r in table.iterrows():
+        c = [r[f"{x}_cost_s"] for x in routes if _is_true(r[f"{x}_correct"]) and not np.isnan(r[f"{x}_cost_s"])]
+        best.append(min(c) if c else np.nan)
+    best = np.array(best, float)
+    ok = ~np.isnan(best)
+    return {"routes": list(routes), "right": int(ok.sum()), "of": len(table),
+            "oracle_pct": round(100 * ok.mean(), 1), "mean_cost_s": round(float(best[ok].mean()), 2) if ok.any() else None}
+
+
+def build_cost_labels(out_dir: str, route_set: str = "router_7", router_table: str | None = None,
+                      pilot: str | None = None, pool: str | None = None, make_model=None,
+                      out_name: str = "router_train_7.parquet"):
+    """One training table for the router's route set (configs/route_sets/<route_set>.json): one row per pool question
+    with id, task_type, source, split, and per route <route>_correct and <route>_cost_s (seconds of GPU per question).
+    - gpu_wall routes (fast, tools, deep, vote): run-03's real GPU wall seconds and verdicts (router_table.parquet).
+    - tabpfn_pilot routes (forced_code, forced_rules, self_check): verdicts from the API records in out_dir
+      (forced_api_<route>.jsonl); cost from TabPFN trained on the route's 153 GPU pilot wall seconds
+      (forced_pilot_answers.jsonl.gz) on the cost cells' 19 features, applied to the API records' features as they
+      are (no API-to-GPU token correction). A question with no API record has no verdict and no cost.
+    - forced_rules_cost_uncertain: True on forced_rules science_mc rows (the pilot times predate the
+      multiple-choice fix, 2026-12-11).
+    router_table, pilot, pool: local paths; read from the private HF datasets when omitted. make_model: a factory for
+    the regressor (TabPFN by default; needs TABPFN_TOKEN). Saves <out_dir>/<out_name>, prints each route's accuracy
+    and mean cost and the cheapest-correct oracle for the set and for the set without fast. Returns the table."""
+    import gzip
+    import numpy as np
+    import pandas as pd
+    from flotilla.routers import route_set as rs_mod
+    rs = rs_mod.load(route_set)
+    if router_table is None or pilot is None or pool is None:
+        from huggingface_hub import hf_hub_download
+        get = lambda repo, f: hf_hub_download(f"mohamedkhaledmk7/{repo}", f, repo_type="dataset")
+        router_table = router_table or get("flotilla-router-data", "router_table.parquet")
+        pilot = pilot or get("flotilla-router-data", "forced_pilot_answers.jsonl.gz")
+        pool = pool or get("flotilla-pool", "pool_1450.parquet")
+    rt = pd.read_parquet(router_table).set_index("id")
+    qlen = {r["id"]: len(str(r.get("question", r.get("task")) or "")) for r in load_rows(pool)}
+    base = rt[["task_type", "source"]].copy()
+    base["qlen"] = [qlen.get(i, np.nan) for i in base.index]
+    opener = gzip.open if str(pilot).endswith(".gz") else open
+    with opener(pilot, "rt") as f:
+        prow = [json.loads(l) for l in f if l.strip()]
+    out = pd.DataFrame(index=rt.index)
+    out["task_type"], out["source"] = rt["task_type"], rt["source"]
+    if "split" in rt:
+        out["split"] = rt["split"]
+    make_model = make_model or (_tabpfn() if any(r["cost"] == "tabpfn_pilot" for r in rs["routes"]) else None)
+    for spec in rs["routes"]:
+        r = spec["route"]
+        if spec["cost"] == "gpu_wall":
+            out[f"{r}_correct"] = rt[f"{r}_correct"].map(lambda v: bool(v) if v is not None and v == v else None)
+            out[f"{r}_cost_s"] = rt[f"{r}_wall_seconds"].astype(float)
+            continue
+        tr = _cost_frame([p for p in prow if p["route"] == r])
+        tr = tr[(pd.to_numeric(tr.sec, errors="coerce") > 0) & (pd.to_numeric(tr.tok, errors="coerce") > 0)]
+        if len(tr) < 10:
+            raise ValueError(f"{r}: only {len(tr)} pilot rows with GPU times")
+        api = _cost_frame(load_records(route_out(out_dir, r), r))
+        api = api[api.index.isin(out.index)]
+        pred = fit_predict_seconds(make_model, cost_design(tr, base), tr.sec.astype(float), cost_design(api, base))
+        out[f"{r}_correct"] = pd.Series({i: c == 1.0 for i, c in api.correct.items()}, dtype=object).reindex(out.index)
+        out[f"{r}_cost_s"] = pd.Series(pred, index=api.index).reindex(out.index).astype(float)
+        print(f"{r}: TabPFN on {len(tr)} pilot GPU times, applied to {len(api)} API records "
+              f"({len(out) - len(api)} questions have none)", flush=True)
+    if "forced_rules" in rs_mod.routes(route_set):
+        out["forced_rules_cost_uncertain"] = out.task_type == "science_mc"
+    out = out.reset_index().rename(columns={"index": "id"})
+    path = Path(out_dir) / out_name
+    out.to_parquet(path, index=False)
+    names = rs_mod.routes(route_set)
+    print(f"\nsaved {path}: {len(out)} rows, routes {names}")
+    print("route | right | mean cost_s")
+    for r in names:
+        ok = out[f"{r}_correct"].dropna()
+        print(f"{r} | {sum(map(_is_true, ok))}/{len(ok)} | {out[f'{r}_cost_s'].mean():.2f}")
+    for label, rr in ((f"{len(names)} routes", names), (f"{len([x for x in names if x != 'fast'])} routes without fast",
+                                                       [x for x in names if x != "fast"])):
+        o = oracle_cost(out, rr)
+        print(f"oracle, {label}: {o['right']}/{o['of']} ({o['oracle_pct']}%), cheapest-correct mean cost "
+              f"{o['mean_cost_s']} s")
+    return out

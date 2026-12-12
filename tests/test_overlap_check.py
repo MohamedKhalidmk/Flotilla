@@ -434,3 +434,88 @@ def test_runner_refuses_stale_code(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="restart the runtime"):
         asyncio.run(oc.rerun_ids("forced_rules", ["mmlupro-1"], str(tmp_path), None, 1.0, rows=[_row(1)]))
     assert not (tmp_path / "backups").exists() and len(out.read_text().splitlines()) == 1
+
+
+COST_CATS = [("math", "gsm8k"), ("math", "aime"), ("math", "math"), ("science_mc", "mmlu_pro"),
+             ("instruction", "ifeval_like"), ("code", "lcb")]
+
+
+class FakeTabPFN:
+    """Stands in for TabPFNRegressor: predicts the mean of the log seconds it was fitted on; records the features."""
+    seen = []
+
+    def fit(self, X, y):
+        FakeTabPFN.seen.append(X.shape[1])
+        self.m = float(y.mean())
+        return self
+
+    def predict(self, X):
+        import numpy as np
+        return np.full(len(X), self.m)
+
+
+def _cost_fixture(tmp_path):
+    import gzip
+    import pandas as pd
+    ids = [f"q{i}" for i in range(6)]
+    rt = {"id": ids, "task_type": [t for t, _ in COST_CATS], "source": [s for _, s in COST_CATS], "split": ["train"] * 6}
+    for k, r in enumerate(("fast", "tools", "deep", "vote")):
+        rt[f"{r}_correct"] = [i % 2 == k % 2 for i in range(6)]
+        rt[f"{r}_wall_seconds"] = [10.0 * (k + 1) + i for i in range(6)]
+    pd.DataFrame(rt).to_parquet(tmp_path / "rt.parquet")
+    pd.DataFrame({"id": ids, "task": ["x" * (10 * i + 1) for i in range(6)]}).to_parquet(tmp_path / "pool.parquet")
+    pilot = []
+    for r, sec in (("forced_code", 100.0), ("forced_rules", 20.0), ("self_check", 40.0), ("forced_sympy", 1.0)):
+        for i in range(12):
+            pilot.append({"id": f"p{i}", "route": r, "tokens_out": 100 + i, "tokens_in": 50, "model_calls": 2, "calls": 2,
+                          "tool_calls": 1, "hit_length": False, "verifier_verdict": "accept", "correct": "True",
+                          "wall_seconds": sec * (1 + (i % 2))})
+    with gzip.open(tmp_path / "pilot.jsonl.gz", "wt") as f:
+        f.write("".join(json.dumps(p) + "\n" for p in pilot))
+    for r in ("forced_code", "forced_rules", "self_check"):
+        n = 5 if r == "self_check" else 6          # self_check has no API record for q5
+        recs = [{"id": ids[i], "route": r, "tokens_out": 300, "tokens_in": 60, "model_calls": 3, "calls": 3,
+                 "tool_calls": 2, "hit_length": False, "verifier_verdict": "accept", "correct": i < 3,
+                 "wall_seconds": 9.0, "cost": 0.01} for i in range(n)]
+        (tmp_path / f"forced_api_{r}.jsonl").write_text("".join(json.dumps(x) + "\n" for x in recs))
+    return ids
+
+
+def test_build_cost_labels_one_row_per_question_with_gpu_and_tabpfn_costs(tmp_path, capsys):
+    """Checks build_cost_labels on a fake pool: gpu_wall routes keep run-03's wall seconds and verdicts, forced routes get the fake TabPFN's smeared prediction (the pilot's mean seconds) from 19 features, API verdicts, forced_rules science_mc flagged, a missing API record left empty, parquet saved, oracles printed.
+    Guards against: a cost table mixing up routes or units, training on the wrong route's pilot times, or dropping the uncertainty flag."""
+    import math
+    import pandas as pd
+    ids = _cost_fixture(tmp_path)
+    FakeTabPFN.seen = []
+    t = oc.build_cost_labels(str(tmp_path), router_table=str(tmp_path / "rt.parquet"),
+                             pilot=str(tmp_path / "pilot.jsonl.gz"), pool=str(tmp_path / "pool.parquet"),
+                             make_model=FakeTabPFN)
+    assert list(t.id) == ids and FakeTabPFN.seen == [19, 19, 19]
+    for r in ("fast", "tools", "deep", "vote", "forced_code", "forced_rules", "self_check"):
+        assert f"{r}_correct" in t and f"{r}_cost_s" in t
+    assert not any(c.startswith(("deep_tools", "vote_tools", "forced_sympy")) for c in t.columns)
+    assert list(t.deep_cost_s) == [30.0 + i for i in range(6)] and list(t.fast_correct) == [i % 2 == 0 for i in range(6)]
+    assert all(abs(c - 150.0) < 1e-6 for c in t.forced_code_cost_s)     # mean of 100 and 200 s
+    assert all(abs(c - 30.0) < 1e-6 for c in t.forced_rules_cost_s)
+    assert list(t.forced_rules_correct) == [True, True, True, False, False, False]
+    assert math.isnan(t.self_check_cost_s[5]) and t.self_check_correct.isna()[5]
+    assert list(t.forced_rules_cost_uncertain) == [tt == "science_mc" for tt, _ in COST_CATS]
+    saved = pd.read_parquet(tmp_path / "router_train_7.parquet")
+    assert len(saved) == 6 and list(saved.id) == ids
+    printed = capsys.readouterr().out
+    assert "oracle, 7 routes:" in printed and "oracle, 6 routes without fast:" in printed
+
+
+def test_route_set_config_is_the_decision_and_oracle_cost_takes_the_cheapest_right_route():
+    """Checks that configs/route_sets/router_7.json holds the 7 decided routes (fast, tools, deep, vote, forced_code, forced_rules, self_check) and its 3 drops, and that oracle_cost takes the cheapest right route per question.
+    Guards against: the router choosing from a route list that drifts from the decision record, or an oracle cost that counts wrong or missing routes."""
+    import pandas as pd
+    from flotilla.routers import route_set
+    assert route_set.routes() == ["fast", "tools", "deep", "vote", "forced_code", "forced_rules", "self_check"]
+    assert route_set.routes(cost="tabpfn_pilot") == ["forced_code", "forced_rules", "self_check"]
+    assert route_set.load()["dropped"] == ["deep_tools", "vote_tools", "forced_sympy"]
+    t = pd.DataFrame({"a_correct": [True, False, None], "a_cost_s": [5.0, 1.0, 1.0],
+                      "b_correct": [True, True, False], "b_cost_s": [2.0, 3.0, float("nan")]})
+    o = oc.oracle_cost(t, ["a", "b"])
+    assert o["right"] == 2 and o["mean_cost_s"] == 2.5 and o["oracle_pct"] == 66.7
