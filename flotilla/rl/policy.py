@@ -11,7 +11,7 @@ import math
 import numpy as np
 
 K = 5
-LAM = 0.001          # per second: deep's ~108 s costs 0.108 of a right answer
+LAM = 3e-4           # per second: deep's ~108 s costs 0.032 of a right answer (offline, 1e-3 drops to 91.8%)
 INIT_THRESHOLD = 0.7
 
 

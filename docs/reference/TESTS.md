@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-179 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+182 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -185,6 +185,9 @@ flotilla/rl: the training stream builder, the chain policy, the learner loop (dr
 | `test_dry_run_goes_through_the_stages_and_writes_metrics_checkpoints_and_decisions` | Checks the learner on a fake saved-run env: offline start, every window's metrics row with the monitor's field names, a checkpoint per window that restores, stage moves logged with a reason, and the final decision recorded. | a live run whose loop, metrics names or checkpoints break only once the GPU is paid for. |
 | `test_pause_hook_is_called_and_the_learner_waits_for_the_decision_file` | Checks a decision point: the learner checkpoints, writes pending_decision.json, calls the pause hook, reads decision.json and applies it (next stage), and the budget limit pauses too. | a live run that keeps spending while waiting for the user, or loses its place when the instance is stopped. |
 | `test_metrics_server_serves_rows_and_the_monitor_page_in_its_style` | Checks GET /metrics.json (a list of window rows, CORS open) and the monitor page on its own port, and the page's style: the given colors, fonts and 30 s refresh, no blue and no dark background. | the deploy monitor reading other field names, or a page off the requested style. |
+| `test_stage_gate_is_paired_with_deep_from_stage_2_and_uses_the_reference_slice_in_stage_1` | Checks beats_deep: from stage 2 the chain is compared with deep's own step-1 answers on the same questions (95% CI of the paired accuracy difference above 0, positive reward difference); a tie or a noisy gain does not pass; stage 1 uses the pooled reference slice; every stage-2+ chain starts with deep. | moving stages on the noise of a small always-deep sample, as the first dry run did. |
+| `test_dry_run_reports_each_pass_and_marks_seen_questions` | Checks the dry run's passes: every window row carries its pass and seen_questions, passes.json summarizes each pass separately, and passes 2+ are marked as seen questions. | replayed questions the policy has already learned from being read as live performance. |
+| `test_chain_outcomes_are_logged_per_question_and_counted_per_window` | Checks the stage 2-4 chain log: each question's step-1 and step-2 routes and verdicts and its outcome (fixed, broke, wasted, both_wrong, missed, kept) in chains.jsonl, the per-window counts in metrics.jsonl, and the monitor's fixed and broke chart. | escalations that look fine on accuracy while breaking as many answers as they fix. |
 
 ## [tests/test_rl_router.py](../../tests/test_rl_router.py)
 

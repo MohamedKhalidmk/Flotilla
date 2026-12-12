@@ -13,6 +13,7 @@ held in memory for the dedupe; nothing from it is stored, and a row naming GPQA 
     python -m flotilla.rl.dataset pool-overlap --pool pool_1450.parquet --report reports/rl/pool_overlap.json
 """
 import argparse
+import os
 import hashlib
 import json
 import random
@@ -136,7 +137,7 @@ def from_deepscaler(ex: dict, i: int) -> dict | None:
 def _apps_tests(ex: dict, cap: int = 20) -> list[dict] | None:
     try:
         io = json.loads(ex.get("input_output") or "{}")
-    except json.JSONDecodeError:
+    except ValueError:          # bad JSON, or an integer past Python's 4,300-digit limit
         return None
     if io.get("fn_name") or not io.get("inputs"):
         return None             # call-based problems: our code grader runs stdin/stdout programs only
@@ -154,7 +155,7 @@ def from_apps(ex: dict) -> dict | None:
     tests = _apps_tests(ex)
     if not tests or not ex.get("question"):
         return None
-    return row(f"apps-{ex['problem_id']}", "apps", "code", ex["question"], public_tests=json.dumps(tests[:3]),
+    return row(f"apps-{ex.get('problem_id', ex.get('id'))}", "apps", "code", ex["question"], public_tests=json.dumps(tests[:3]),
                tests=json.dumps(tests), difficulty=ex.get("difficulty"))
 
 
@@ -226,7 +227,8 @@ def mix(by_type: dict[str, list[dict]], counts: dict[str, int] = TARGET_MIX, see
 
 
 # ------------------------------------------------------------------ benchmark targets (downloads: only on a yes)
-def benchmark_targets(pool: str | None = None, include_gpqa: bool = True, include_lcb: bool = False) -> dict[str, list[str]]:
+def benchmark_targets(pool: str | None = None, include_gpqa: bool = True, include_lcb: bool = False,
+                      token: str | None = None) -> dict[str, list[str]]:
     """Every benchmark question text we report on, by set. GPQA-Diamond is gated: it needs the user's accepted
     access on HF, and its text only lives in this dict. The LiveCodeBench test window (2024-08 to 2025-05) is off by
     default: the code source, APPS (2021), predates it, and the LCB repo is 4.5 GB; include_lcb=True adds it."""
@@ -239,7 +241,7 @@ def benchmark_targets(pool: str | None = None, include_gpqa: bool = True, includ
     t["aime_2025"] = [x["problem"] for x in load_dataset("MathArena/aime_2025", split="train")]
     t["aime_1983_2024"] = [x["Question"] for x in load_dataset("di-zhang-fdu/AIME_1983_2024", split="train")]
     if include_gpqa:
-        t["gpqa_diamond"] = [x["Question"] for x in load_dataset("Idavidrein/gpqa", "gpqa_diamond", split="train")]
+        t["gpqa_diamond"] = gpqa_in_memory(token)
     t["ifeval"] = [x["prompt"] for x in load_dataset("google/IFEval", split="train")]
     t["mmlu_pro_test"] = [x["question"] for x in load_dataset("TIGER-Lab/MMLU-Pro", split="test")]
     t["humaneval"] = [x["prompt"] for x in load_dataset("openai/openai_humaneval", split="test")]
@@ -260,14 +262,28 @@ def _lcb_window() -> list[str]:
     return [x["question_content"] for x in lcb if LCB_WINDOW[0] <= str(x["contest_date"])[:10] <= LCB_WINDOW[1]]
 
 
+def gpqa_in_memory(token: str | None) -> list[str]:
+    """GPQA-Diamond questions fetched straight into memory (gated: the user's token), never cached or written to
+    disk: only for the dedupe, never stored or trained on."""
+    import io
+    import pandas as pd
+    from huggingface_hub import hf_hub_url
+    from huggingface_hub.utils import get_session
+    r = get_session().get(hf_hub_url("Idavidrein/gpqa", "gpqa_diamond.csv", repo_type="dataset"),
+                          headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=120)
+    r.raise_for_status()
+    return pd.read_csv(io.BytesIO(r.content))["Question"].astype(str).tolist()
+
+
 def candidates() -> dict[str, list[dict]]:
     """Every source's training-split rows in the pool format, before dedupe, by source."""
     from datasets import load_dataset
     c = {}
     c["deepscaler"] = [r for i, x in enumerate(load_dataset("agentica-org/DeepScaleR-Preview-Dataset", split="train"))
                        if (r := from_deepscaler(x, i))]
-    c["apps"] = [r for x in load_dataset("codeparrot/apps", split="train", trust_remote_code=True)
-                 if (r := from_apps(x))]
+    from huggingface_hub import hf_hub_download   # datasets 5 dropped loading scripts: read APPS' train.jsonl
+    with open(hf_hub_download("codeparrot/apps", "train.jsonl", repo_type="dataset")) as f:
+        c["apps"] = [r for line in f if line.strip() and (r := from_apps(json.loads(line)))]
     c["arc_challenge"] = [r for x in load_dataset("allenai/ai2_arc", "ARC-Challenge", split="train")
                           if (r := from_arc(x))]
     c["sciq"] = [from_sciq(x, i) for i, x in enumerate(load_dataset("allenai/sciq", split="train"))]
@@ -349,7 +365,7 @@ def main() -> None:
     import pyarrow as pa
     import pyarrow.parquet as pq
     if a.cmd == "build":
-        rows, rep = build(candidates(), benchmark_targets(a.pool))
+        rows, rep = build(candidates(), benchmark_targets(a.pool, token=os.environ.get("HF_TOKEN")))
         pq.write_table(pa.Table.from_pylist(rows), a.out, compression="zstd")
     else:
         t = benchmark_targets(include_gpqa=False)

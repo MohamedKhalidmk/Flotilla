@@ -191,3 +191,65 @@ def test_metrics_server_serves_rows_and_the_monitor_page_in_its_style(tmp_path):
         r_, g_, b_ = (int(h[i:i + 2], 16) for i in (1, 3, 5))
         assert not (b_ > r_ + 20 and b_ > g_), f"blue-ish {h}"
     assert "background: #000" not in page and "emoji" not in page.lower()
+
+
+def test_stage_gate_is_paired_with_deep_from_stage_2_and_uses_the_reference_slice_in_stage_1(tmp_path):
+    """Checks beats_deep: from stage 2 the chain is compared with deep's own step-1 answers on the same questions (95% CI of the paired accuracy difference above 0, positive reward difference); a tie or a noisy gain does not pass; stage 1 uses the pooled reference slice; every stage-2+ chain starts with deep.
+    Guards against: moving stages on the noise of a small always-deep sample, as the first dry run did."""
+    env, X = _fake_env(60)
+    learn = lr.Learner(Policy(ROUTES), ReplayEnv(env, Budget(100, 1.0)), [], X, str(tmp_path))
+    learn.state["stage"] = 2
+    last = [{"window": 1, "n_policy": 40, "accuracy": 95, "reward": 0.9}]
+    learn.state["paired"] = [{"window": 1, "stage": 2, "d_acc": 1.0 if k < 12 else 0.0, "d_reward": 0.2}
+                             for k in range(40)]
+    assert learn.beats_deep(last)[0] is True and "paired on 40 questions" in learn.beats_deep(last)[1]
+    learn.state["paired"] = [{"window": 1, "stage": 2, "d_acc": [1.0, -1.0, 0.0][k % 3], "d_reward": 0.0}
+                             for k in range(40)]
+    assert learn.beats_deep(last)[0] is False
+    learn.state["paired"] = [{"window": 1, "stage": 2, "d_acc": 1.0 if k < 2 else 0.0, "d_reward": 0.05}
+                             for k in range(40)]
+    assert learn.beats_deep(last)[0] is False           # +5 points on 40 questions: CI includes 0
+    learn.state["stage"] = 1
+    learn.state["ref"] = [{"window": 1, "correct": k % 10 != 0, "cost_s": 100.0} for k in range(40)]
+    ok, why = learn.beats_deep(last)
+    assert ok is False and "vs reference 90.0 on 40 questions" in why
+    learn.state["stage"] = 3
+    log = []
+    out = learn.answer({"id": "q1", "task_type": "math"}, log)
+    assert out["step1"] == "deep" and log[0]["route"] == "deep" and "deep_correct" in out
+    assert lr.REF_FRAC == 0.25 and lr.LAM == 3e-4
+
+
+def test_dry_run_reports_each_pass_and_marks_seen_questions(tmp_path):
+    """Checks the dry run's passes: every window row carries its pass and seen_questions, passes.json summarizes each pass separately, and passes 2+ are marked as seen questions.
+    Guards against: replayed questions the policy has already learned from being read as live performance."""
+    env, X = _fake_env()
+    lr.dry_run("unused", str(tmp_path), window=20, env=env, X=X, passes=2, seed=5)
+    rows = metrics.read_rows(tmp_path)
+    assert {r["pass"] for r in rows} == {1, 2} and all(r["seen_questions"] == (r["pass"] > 1) for r in rows)
+    summ = json.loads((tmp_path / "passes.json").read_text())
+    assert [p["pass"] for p in summ] == [1, 2] and [p["seen_questions"] for p in summ] == [False, True]
+    assert all(p["windows"] > 0 and p["accuracy"] > 0 for p in summ)
+
+
+def test_chain_outcomes_are_logged_per_question_and_counted_per_window(tmp_path):
+    """Checks the stage 2-4 chain log: each question's step-1 and step-2 routes and verdicts and its outcome (fixed, broke, wasted, both_wrong, missed, kept) in chains.jsonl, the per-window counts in metrics.jsonl, and the monitor's fixed and broke chart.
+    Guards against: escalations that look fine on accuracy while breaking as many answers as they fix."""
+    assert [lr.outcome(*a) for a in [(False, True, True), (True, True, False), (True, True, True),
+                                     (False, True, False), (False, False, False), (True, False, True)]] == list(lr.OUTCOMES)
+    env, X = _fake_env()
+    lr.dry_run("unused", str(tmp_path), window=20, env=env, X=X, passes=3, seed=3)
+    chains = [json.loads(l) for l in open(tmp_path / "chains.jsonl")]
+    assert chains and all(c["stage"] >= 2 and c["outcome"] in lr.OUTCOMES for c in chains)
+    for c in chains:
+        assert c["outcome"] == lr.outcome(c["step1_correct"], c["step2"] != "stop", c["correct"])
+        assert (c["step2_correct"] is None) == (c["step2"] == "stop")
+    rows = metrics.read_rows(tmp_path)
+    by_w = {}
+    for c in chains:
+        by_w.setdefault(c["window"], []).append(c["outcome"])
+    for r in rows:
+        assert sum(r[k] for k in lr.OUTCOMES) == len(by_w.get(r["window"], []))
+        assert r["fixed"] == by_w.get(r["window"], []).count("fixed")
+    page = (Path(lr.__file__).with_name("monitor.html")).read_text()
+    assert "Fixed and broke" in page and "r.fixed" in page and "r.broke" in page

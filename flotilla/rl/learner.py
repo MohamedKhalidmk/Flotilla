@@ -3,20 +3,28 @@ updated online after every window of questions.
 
 Stages (what the policy may do):
   1  single pick: step 1 only.
-  2  chains of two from a fixed start: deep, then escalate to vote (first window: when P(right) < 0.7; then by the
-     sampled gain).
-  3  learned chains of two: step 1 learned, step 2 may escalate to any other route.
+  2  chains of two: deep first, then escalate to vote (first window: when P(right) < 0.7; then by the sampled gain).
+  3  deep first, then a learned escalation to any other route.
   4  stage 3 plus an agreement check: after an escalation, the two answers are compared; if they disagree and
      neither was vote, vote breaks the tie.
-Move to the next stage as soon as the running window (last RUNNING windows of this stage) beats always-deep (accuracy
-above the reference's by more than BEATS_Z standard errors, and reward above it), or when accuracy levels off (the running accuracy has not beaten the
-stage's best by LEVEL points for PATIENCE windows). Stop the stage when accuracy fell in each of the last DROP windows. Every move and stop is logged
+Stages 2-4 log every question to chains.jsonl: step-1 route and verdict, step-2 route and verdict (and the stage-4
+tie-break), and the outcome: fixed (step 1 wrong, the escalation made it right), broke (step 1 right, made wrong),
+wasted (escalated though step 1 was right, still right), both_wrong (escalated, wrong before and after), missed
+(stopped on a wrong step 1) or kept (stopped on a right step 1). Each window's counts are in metrics.jsonl.
+
+"Beats always-deep" (over the last RUNNING windows of the stage):
+  - stage 1: against the live reference, a slice of every window (ref_frac, 0.25) answered by deep alone and pooled
+    over every window so far: the 95% CI of the accuracy gap above 0 and reward above the reference's.
+  - stage 2 on: every chain runs deep first, so the comparison is paired on the same questions: the chain's final
+    answer against deep's own step-1 answer. Beats when the 95% CI of the mean paired accuracy difference is above 0
+    and the mean paired reward difference (escalation costs included) is positive. No reference slice is needed.
+Move to the next stage as soon as the stage beats always-deep, or when accuracy levels off (the running accuracy has
+not beaten the stage's best by LEVEL points for PATIENCE windows). Stop the stage when accuracy fell in each of the
+last DROP windows. Every move and stop is logged
 with its reason; a stop, the end of stage 4 and the budget limit are decisions for the user: the learner
 checkpoints, writes pending_decision.json, calls the pause hook and waits for decision.json
 ({"action": "next" | "repeat" | "stop"}).
 
-A slice of every window (ref_frac) is answered by deep alone: the live always-deep reference, pooled over every
-window so far (deep does not change with the policy, so pooling only shrinks its noise).
 
     python -m flotilla.rl.learner dry-run --dir $DIR --run-dir runs/rl-dry --serve
     python -m flotilla.rl.learner live --dir $DIR --stream rl_stream_5000.parquet --api http://localhost:8000 \
@@ -40,15 +48,26 @@ LEVEL = 0.5      # accuracy points: a running accuracy this much above the stage
 PATIENCE = 3     # windows without progress: the stage has levelled off
 DROP = 3
 MIN_WINDOWS = 2
-BEATS_Z = 1.64   # "beats always-deep" needs the accuracy gap above 1.64 standard errors (one-sided 95%)
+CI_Z = 1.96      # "beats always-deep": the lower end of the 95% CI of the accuracy difference is above 0
+REF_FRAC = 0.25  # stage 1's live always-deep reference slice
 STAGES = (1, 2, 3, 4)
+OUTCOMES = ("fixed", "broke", "wasted", "both_wrong", "missed", "kept")
+
+
+def outcome(step1_correct: bool, escalated: bool, final_correct: bool) -> str:
+    """A chain's effect on one question, against its own step 1."""
+    if not escalated:
+        return "kept" if step1_correct else "missed"
+    if step1_correct:
+        return "wasted" if final_correct else "broke"
+    return "fixed" if final_correct else "both_wrong"
 RUN_FIELDS = ["id", "route", "source", "task_type", "tokens_in", "tokens_out", "model_calls", "calls", "tool_calls",
               "hit_length", "wall_seconds", "correct", "verifier_verdict", "verifier_attempts"]
 
 
 class Learner:
     def __init__(self, policy: Policy, env, stream: list[dict], embed, run_dir: str, window: int = 100,
-                 ref_frac: float = 0.1, pause_hook=None, auto_decision: str | None = None, seed: int = 0):
+                 ref_frac: float = REF_FRAC, pause_hook=None, auto_decision: str | None = None, seed: int = 0):
         """stream: question rows in order; embed: {id: vector} or a function rows -> (n, d); pause_hook: a shell
         command or a callable (None: no-op); auto_decision: answer decisions without waiting (dry run)."""
         self.policy, self.env, self.stream, self.embed = policy, env, stream, embed
@@ -58,7 +77,8 @@ class Learner:
         self.window, self.ref_frac, self.pause_hook, self.auto = window, ref_frac, pause_hook, auto_decision
         self.rng = random.Random(seed)
         self.state = {"pos": 0, "window": 0, "stage": 1, "stage_windows": [], "history": [], "done": False,
-                      "ref": [], "questions_done": 0, "last_decision": "started from the offline policy"}
+                      "ref": [], "paired": [], "questions_done": 0,
+                      "last_decision": "started from the offline policy"}
 
     # -------------------------------------------------------------- one question
     def _x(self, q: dict) -> np.ndarray:
@@ -80,16 +100,20 @@ class Learner:
         st, x, pol = self.state["stage"], self._x(q), self.policy
         allowed = [r for r in pol.routes if self.env.has(q["id"], r)] or pol.routes
         first_window = not any(h["stage"] == st for h in self.state["history"])
-        if st == 2:
+        if st >= 2:     # every chain runs deep first: the paired always-deep reference comes for free
             a, explored = ("deep" if "deep" in allowed else allowed[0]), False
         else:
             a, explored = pol.pick(x, allowed)
         ra = self._run(q, a, log)
         pol.observe(x, a, ra)
-        out = {"id": q["id"], "step1": a, "step2": "stop", "final": a, "explored": explored,
-               "correct": ra["correct"], "cost_s": float(ra.get("cost_s") or 0)}
+        out = {"id": q["id"], "stage": st, "step1": a, "step1_correct": bool(ra["correct"]), "step2": "stop",
+               "step2_correct": None, "final": a, "explored": explored, "correct": ra["correct"],
+               "cost_s": float(ra.get("cost_s") or 0), "pass": q.get("pass", 1)}
+        if a == "deep":
+            out["deep_correct"], out["deep_cost_s"] = bool(ra["correct"]), float(ra.get("cost_s") or 0)
         if st == 1:
             return out
+        out["outcome"] = "kept" if ra["correct"] else "missed"
         targets = ["vote"] if st == 2 else [r for r in allowed if r != a]
         targets = [t for t in targets if t in allowed and t != a]
         if not targets:
@@ -98,9 +122,13 @@ class Learner:
         out["p_right"] = pr
         if b == "stop":
             return out
+        out["explored"] = out["explored"] or b != pol.escalate(x, a, ra, targets, explore=False,
+                                                              threshold=INIT_THRESHOLD if st == 2 and first_window
+                                                              else None)[0]
         rb = self._run(q, b, log)
         pol.observe(x, b, rb)
-        out.update(step2=b, final=b, correct=rb["correct"], cost_s=out["cost_s"] + float(rb.get("cost_s") or 0))
+        out.update(step2=b, step2_correct=bool(rb["correct"]), final=b, correct=rb["correct"],
+                   cost_s=out["cost_s"] + float(rb.get("cost_s") or 0))
         if st == 4 and "vote" not in (a, b) and "vote" in allowed:
             oc = overlap_check()
             agree = oc.answers_agree(q["task_type"], ra.get("norm_answer"), rb.get("norm_answer"), sympy=False)
@@ -108,7 +136,8 @@ class Learner:
             if not agree:
                 rv = self._run(q, "vote", log)
                 pol.observe(x, "vote", rv)
-                out.update(final="vote", correct=rv["correct"], cost_s=out["cost_s"] + float(rv.get("cost_s") or 0))
+                out.update(step3="vote", step3_correct=bool(rv["correct"]), final="vote", correct=rv["correct"],
+                           cost_s=out["cost_s"] + float(rv.get("cost_s") or 0))
         return out
 
     # -------------------------------------------------------------- one window
@@ -119,7 +148,7 @@ class Learner:
             return None
         s["pos"] += len(qs)
         s["window"] += 1
-        n_ref = max(1, round(self.ref_frac * len(qs))) if self.ref_frac > 0 else 0
+        n_ref = max(1, round(self.ref_frac * len(qs))) if self.ref_frac > 0 and s["stage"] == 1 else 0
         ref_idx = set(self.rng.sample(range(len(qs)), min(n_ref, len(qs))))
         log, outs = [], []
         for i, q in enumerate(qs):
@@ -131,6 +160,23 @@ class Learner:
             else:
                 outs.append(self.answer(q, log))
         s["questions_done"] += len(qs)
+        chains = []
+        for o in outs:
+            if o["stage"] >= 2:
+                o["outcome"] = outcome(o["step1_correct"], o["step2"] != "stop", bool(o["correct"]))
+                chains.append({k: o.get(k) for k in ("id", "stage", "step1", "step1_correct", "step2", "step2_correct",
+                                                      "step3", "step3_correct", "final", "correct", "outcome",
+                                                      "p_right", "cost_s", "explored")} | {"window": s["window"]})
+        if chains:
+            with open(self.run_dir / "chains.jsonl", "a") as f:
+                for c in chains:
+                    f.write(json.dumps(c, default=str) + "\n")
+        for o in outs:
+            if "deep_correct" in o:
+                s["paired"].append({"window": s["window"], "stage": s["stage"],
+                                    "d_acc": float(o["correct"]) - float(o["deep_correct"]),
+                                    "d_reward": float(o["correct"]) - float(o["deep_correct"])
+                                    - self.policy.lam * (o["cost_s"] - o["deep_cost_s"])})
         self.policy.fit()
         with open(self.run_dir / "runs.jsonl", "a") as f:
             for r in log:
@@ -148,9 +194,17 @@ class Learner:
     def metrics(self, outs: list[dict]) -> dict:
         s, pol = self.state, self.policy
         n = len(outs) or 1
-        ref_w = s["ref"]   # always-deep does not change with the policy: pool every reference question
-        ref_acc = 100 * np.mean([r["correct"] for r in ref_w]) if ref_w else None
-        ref_cost = float(np.mean([r["cost_s"] for r in ref_w])) if ref_w else None
+        paired = [o for o in outs if "deep_correct" in o]
+        if s["stage"] >= 2 and paired:      # deep's own step-1 answers on these questions
+            ref_acc = 100 * np.mean([o["deep_correct"] for o in paired])
+            ref_cost = float(np.mean([o["deep_cost_s"] for o in paired]))
+            ref_kind = "paired"
+        else:                               # stage 1: the pooled reference slice
+            ref_w = s["ref"]
+            ref_acc = 100 * np.mean([r["correct"] for r in ref_w]) if ref_w else None
+            ref_cost = float(np.mean([r["cost_s"] for r in ref_w])) if ref_w else None
+            ref_kind = "reference slice"
+        passes = [o.get("pass", 1) for o in outs]
         acc = 100 * sum(o["correct"] for o in outs) / n
         cost = sum(o["cost_s"] for o in outs) / n
         b = self.env.budget
@@ -165,6 +219,9 @@ class Learner:
                 "escalation_share": round(100 * sum(o["step2"] != "stop" for o in outs) / n, 1),
                 "budget_spent_usd": round(b.spent_usd, 2), "budget_limit_usd": round(b.limit_usd, 2),
                 "questions_done": s["questions_done"], "last_decision": s["last_decision"], "n_policy": len(outs),
+                "always_deep_kind": ref_kind,
+                **{k: sum(o.get("outcome") == k for o in outs) for k in OUTCOMES}, "pass": max(passes) if passes else 1,
+                "seen_questions": bool(passes) and max(passes) > 1,
                 **self._same_question_deep(outs)}
 
     def _same_question_deep(self, outs: list[dict]) -> dict:
@@ -189,22 +246,12 @@ class Learner:
         last = w[-RUNNING:]
         acc = float(np.mean([m["accuracy"] for m in last]))
         rew = float(np.mean([m["reward"] for m in last]))
-        ref_w = s["ref"]   # always-deep does not change with the policy: pool every reference question
         if len(w) > DROP and all(w[-i]["accuracy"] < w[-i - 1]["accuracy"] for i in range(1, DROP + 1)):
             return self.need_decision(f"stage {s['stage']} stopped: accuracy fell {DROP} windows in a row "
                                       f"({' > '.join(str(m['accuracy']) for m in w[-DROP - 1:])})")
-        beats = None
-        if ref_w:
-            ra = 100 * float(np.mean([r["correct"] for r in ref_w]))
-            rr = float(np.mean([r["correct"] - self.policy.lam * r["cost_s"] for r in ref_w]))
-            n_pol = sum(m["n_policy"] for m in last)
-            se = 100 * math.sqrt(max(acc / 100 * (1 - acc / 100), 1e-4) / max(n_pol, 1)
-                                 + max(ra / 100 * (1 - ra / 100), 1e-4) / len(ref_w))
-            beats = acc - ra > BEATS_Z * se and rew > rr
-            if beats:
-                return self.next_stage(f"stage {s['stage']} beats always-deep over the last {len(last)} windows: "
-                                       f"accuracy {acc:.1f} vs {ra:.1f} (gap {acc - ra:.1f} > {BEATS_Z} x SE {se:.1f}), "
-                                       f"reward {rew:.3f} vs {rr:.3f}")
+        beats, why = self.beats_deep(last)
+        if beats:
+            return self.next_stage(f"stage {s['stage']} beats always-deep over the last {len(last)} windows: {why}")
         if acc > s.get("stage_best", -1) + LEVEL:
             s["stage_best"], s["since_best"] = acc, 0
         else:
@@ -213,7 +260,37 @@ class Learner:
             return self.next_stage(f"stage {s['stage']} levelled off: running accuracy {acc:.1f}, no gain over "
                                    f"{s['stage_best']:.1f} for {PATIENCE} windows")
         s["last_decision"] = (f"window {s['window']}: stage {s['stage']} continues, running accuracy {acc:.1f}"
-                              + ("" if beats is None else ", not yet above always-deep"))
+                              + ("" if beats is None else f", not yet above always-deep ({why})"))
+
+    def beats_deep(self, last: list[dict]) -> tuple[bool | None, str]:
+        """Stage 1: running accuracy against the pooled reference slice; stage 2 on: paired differences against
+        deep's own step-1 answers on the same questions. Both need the 95% CI of the accuracy difference above 0
+        and a positive reward difference. Returns (beats or None when there is no reference, reason)."""
+        s, lam = self.state, self.policy.lam
+        wins = {m["window"] for m in last}
+        if s["stage"] >= 2:
+            d = [p for p in s["paired"] if p["window"] in wins and p["stage"] == s["stage"]]
+            if len(d) < 2:
+                return None, ""
+            da = np.array([p["d_acc"] for p in d])
+            mean, se = 100 * da.mean(), 100 * da.std(ddof=1) / math.sqrt(len(da))
+            dr = float(np.mean([p["d_reward"] for p in d]))
+            lo, hi = mean - CI_Z * se, mean + CI_Z * se
+            return bool(lo > 0 and dr > 0), (f"paired on {len(d)} questions: accuracy difference {mean:+.1f} points "
+                                       f"(95% CI {lo:+.1f} to {hi:+.1f}), reward difference {dr:+.4f}")
+        ref_w = s["ref"]
+        if not ref_w:
+            return None, ""
+        n_pol = sum(m["n_policy"] for m in last)
+        acc = sum(m["accuracy"] * m["n_policy"] for m in last) / max(n_pol, 1)
+        rew = sum(m["reward"] * m["n_policy"] for m in last) / max(n_pol, 1)
+        ra = 100 * float(np.mean([r["correct"] for r in ref_w]))
+        rr = float(np.mean([r["correct"] - lam * r["cost_s"] for r in ref_w]))
+        se = 100 * math.sqrt(max(acc / 100 * (1 - acc / 100), 1e-4) / max(n_pol, 1)
+                             + max(ra / 100 * (1 - ra / 100), 1e-4) / len(ref_w))
+        lo, hi = acc - ra - CI_Z * se, acc - ra + CI_Z * se
+        return bool(lo > 0 and rew > rr), (f"accuracy {acc:.1f} vs reference {ra:.1f} on {len(ref_w)} questions "
+                                     f"(95% CI of the gap {lo:+.1f} to {hi:+.1f}), reward {rew:.3f} vs {rr:.3f}")
 
     def next_stage(self, reason: str) -> None:
         s = self.state
@@ -351,7 +428,7 @@ def embeddings_for(out_dir: str, ids: list[str], texts: dict) -> dict:
     return dict(zip(ids, E))
 
 
-def dry_run(out_dir: str, run_dir: str, window: int = 50, ref_frac: float = 0.1, lam: float = LAM,
+def dry_run(out_dir: str, run_dir: str, window: int = 50, ref_frac: float = REF_FRAC, lam: float = LAM,
             budget_usd: float = 167.45, usd_per_gpu_hour: float = 0.98, seed: int = 20261212, env: dict | None = None,
             X: dict | None = None, max_windows: int | None = None, passes: int = 1, **paths) -> list[dict]:
     """The whole loop on the saved runs: offline policy from chain_env's train ids, then the other questions
@@ -370,14 +447,37 @@ def dry_run(out_dir: str, run_dir: str, window: int = 50, ref_frac: float = 0.1,
         random.Random(seed + k).shuffle(b)
         stream_ids += b
     tt = env["task_type"]
-    stream = [{"id": i, "task_type": tt[i]} for i in stream_ids]
+    n_base = len(base)
+    stream = [{"id": i, "task_type": tt[i], "pass": k // n_base + 1} for k, i in enumerate(stream_ids)]
     pol = offline_policy(env, X, env["train_ids"], lam=lam, seed=seed)
     budget = Budget(budget_usd, usd_per_gpu_hour)
     lr = Learner(pol, ReplayEnv(env, budget), stream, X, run_dir, window=window, ref_frac=ref_frac,
                  auto_decision="next", seed=seed)
     print(f"dry run: offline policy on {len(train)} train questions, {len(stream)} replayed as live in windows of "
-          f"{window}", flush=True)
-    return lr.run(max_windows)
+          f"{window}" + (f" ({passes} passes; passes 2+ are seen questions)" if passes > 1 else ""), flush=True)
+    hist = lr.run(max_windows)
+    summary = pass_summary(hist)
+    (Path(run_dir) / "passes.json").write_text(json.dumps(summary, indent=1))
+    for p in summary:
+        print(f"pass {p['pass']}{' (seen questions)' if p['seen_questions'] else ''}: windows {p['windows']}, "
+              f"stages {p['stages']}, accuracy {p['accuracy']}, always-deep same questions "
+              f"{p['always_deep_same_questions']}, cost {p['cost_s']} s, escalation {p['escalation_share']}%",
+              flush=True)
+    return hist
+
+
+def pass_summary(hist: list[dict]) -> list[dict]:
+    """Per pass of a dry run (a window counts toward the highest pass it holds): accuracy, always-deep on the same
+    questions, cost and escalation, weighted by questions. Passes 2+ replay questions the policy has seen."""
+    out = []
+    for p in sorted({m.get("pass", 1) for m in hist}):
+        w = [m for m in hist if m.get("pass", 1) == p]
+        n = sum(m["n_policy"] for m in w) or 1
+        avg = lambda k: round(sum((m.get(k) or 0) * m["n_policy"] for m in w) / n, 2)
+        out.append({"pass": p, "seen_questions": p > 1, "windows": len(w), "stages": sorted({m["stage"] for m in w}),
+                    "accuracy": avg("accuracy"), "always_deep_same_questions": avg("always_deep_same_questions"),
+                    "cost_s": avg("cost_s"), "escalation_share": avg("escalation_share")})
+    return out
 
 
 def main() -> None:
@@ -388,7 +488,7 @@ def main() -> None:
         p.add_argument("--dir", required=True, help="DIR: router_train_7.parquet, forced_api_*.jsonl, embeddings/")
         p.add_argument("--run-dir", required=True)
         p.add_argument("--window", type=int, default=50 if name == "dry-run" else 100)
-        p.add_argument("--ref-frac", type=float, default=0.1)
+        p.add_argument("--ref-frac", type=float, default=REF_FRAC, help="stage 1's always-deep reference slice")
         p.add_argument("--lam", type=float, default=LAM)
         p.add_argument("--budget-usd", type=float, default=167.45, help="US$197 credit minus the 15%% held back")
         p.add_argument("--usd-per-gpu-hour", type=float, default=0.98)
