@@ -297,7 +297,7 @@ def test_cost_sensitivity_reports_flags_for_predicted_costs_and_labels():
 
 
 def test_token_cost_relabels_replay_and_live_runs_while_the_budget_still_charges_wall_seconds(tmp_path):
-    """Checks the GPU-independent cost: a saved run's cost is tokens_out + W * tokens_in in the tokens unit (wall seconds in the seconds unit), the offline policy's cost heads learn tokens, a live API record's cost comes from its token counts while the budget and the spend ledger are charged its wall seconds, the window metrics carry wall seconds, tokens and H100-equivalent seconds, and the default lam is per token.
+    """Checks the GPU-independent cost: a saved run's cost is tokens_out + W * tokens_in in the tokens unit (wall seconds in the seconds unit), the offline policy's cost heads learn tokens, a live API record's cost comes from its token counts while the budget and the spend ledger are charged its wall seconds, the window metrics and chains carry wall seconds, $, tokens and H100-equivalent seconds (always-deep too), the monitor's cost chart plots H100-equivalent seconds with tokens on a second axis, and the default lam is per token.
     Guards against: a reward whose lam silently changes with the GPU, or a budget or shutdown driven by tokens."""
     from flotilla.rl import env as E
     from flotilla.rl.policy import LAM_TOKENS, lam_for
@@ -331,9 +331,15 @@ def test_token_cost_relabels_replay_and_live_runs_while_the_budget_still_charges
     env, X = _fake_env()
     lr.dry_run("unused", str(tmp_path / "dry"), window=20, env=env, X=X, passes=1, seed=3)
     rows = metrics.read_rows(tmp_path / "dry")
-    for k in ("cost_s", "cost_tokens", "h100_equiv_s", "always_deep_cost_s", "always_deep_cost_tokens",
-              "always_deep_h100_equiv_s", "serial_cost_usd"):
+    for k in ("cost_s", "wall_seconds", "cost_tokens", "h100_equiv_s", "always_deep_cost_s", "always_deep_cost_tokens",
+              "always_deep_h100_equiv_s", "serial_cost_usd", "always_deep_serial_cost_usd"):
         assert all(k in m for m in rows), k
+    chains = [json.loads(l) for l in open(tmp_path / "dry" / "chains.jsonl")]
+    assert chains and all(k in c for c in chains for k in ("wall_seconds", "serial_cost_usd", "cost_tokens",
+                                                            "h100_equiv_s"))
+    page = (Path(lr.__file__).with_name("monitor.html")).read_text()
+    for k in ("r.h100_equiv_s", "r.always_deep_h100_equiv_s", "r.cost_tokens", '" tok"', '" s"', "DEEP_COST = 108"):
+        assert k in page, k
     assert rows[0]["cost_unit"] == "tokens" and rows[0]["lam"] == LAM_TOKENS
     run = json.loads(open(tmp_path / "dry" / "runs.jsonl").readline())
     assert run["cost"] == run["cost_tokens"] == 100 + E.TOKEN_W * 50 and run["wall_seconds"] > 0

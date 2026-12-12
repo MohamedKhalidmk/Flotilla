@@ -29,8 +29,11 @@ Cost (2026-12-12): the reward and the policy's cost heads use the cost unit, by 
 tokens_out + token_w * tokens_in per route run, all model calls summed; lam per token, LAM_TOKENS), so the same lam
 holds on any GPU. --cost-unit seconds restores wall seconds (lam per second, LAM). The budget never uses tokens: it is
 the spend ledger live (uptime x price + disk) and summed wall seconds in the dry run. Every run and window still logs
-wall seconds (cost_s, wall_seconds) and serial_cost_usd, plus cost_tokens and h100_equiv_s (run-03 H100-equivalent
-seconds from tokens, flotilla.rl.env.h100_equiv_s); the always-deep reference carries all three.
+wall seconds (cost_s, wall_seconds: the instance GPU's real seconds) and serial_cost_usd (those seconds x
+usd_per_gpu_hour), plus cost_tokens and h100_equiv_s (run-03 H100-equivalent seconds from tokens,
+flotilla.rl.env.h100_equiv_s); window rows are per-question means (serial_cost_usd_window: the window's total) and
+the always-deep reference carries all four (always_deep_cost_s, _cost_tokens, _h100_equiv_s, _serial_cost_usd).
+budget_spent_usd is the real spend (the ledger).
 
 
     python -m flotilla.rl.learner dry-run --dir $DIR --run-dir runs/rl-dry --serve
@@ -191,7 +194,8 @@ class Learner:
                 chains.append({k: o.get(k) for k in ("id", "stage", "step1", "step1_correct", "step2", "step2_correct",
                                                       "step3", "step3_correct", "final", "correct", "outcome",
                                                       "p_right", "cost_s", "cost_tokens", "h100_equiv_s", "explored")}
-                              | {"window": s["window"]})
+                              | {"window": s["window"], "wall_seconds": o["cost_s"],
+                                 "serial_cost_usd": round(o["cost_s"] / 3600 * self.env.budget.rate, 6)})
         if chains:
             with open(self.run_dir / "chains.jsonl", "a") as f:
                 for c in chains:
@@ -247,7 +251,10 @@ class Learner:
                 "h100_equiv_s": round(sum(o.get("h100_equiv_s", 0.0) for o in outs) / n, 2),
                 "always_deep_cost_tokens": rnd(ref_costs.get("cost_tokens"), 1),
                 "always_deep_h100_equiv_s": rnd(ref_costs.get("h100_equiv_s")),
+                "wall_seconds": round(cost, 2),
                 "serial_cost_usd": round(cost / 3600 * b.rate, 6),
+                "serial_cost_usd_window": round(cost * n / 3600 * b.rate, 4),
+                "always_deep_serial_cost_usd": None if ref_cost is None else round(ref_cost / 3600 * b.rate, 6),
                 "cost_unit": getattr(pol, "cost_unit", "seconds"), "lam": pol.lam,
                 "reward": round(sum(o["correct"] - pol.lam * o.get("cost", o["cost_s"]) for o in outs) / n, 4),
                 "pick_share": {r: round(100 * sum(o["step1"] == r for o in outs) / n, 1) for r in pol.routes},
