@@ -519,3 +519,56 @@ def test_route_set_config_is_the_decision_and_oracle_cost_takes_the_cheapest_rig
                       "b_correct": [True, True, False], "b_cost_s": [2.0, 3.0, float("nan")]})
     o = oc.oracle_cost(t, ["a", "b"])
     assert o["right"] == 2 and o["mean_cost_s"] == 2.5 and o["oracle_pct"] == 66.7
+
+
+def _router_fixture(tmp_path, n=400):
+    import numpy as np
+    import pandas as pd
+    ids = [f"q{i}" for i in range(n)]
+    t = {"id": ids, "task_type": ["math" if i % 2 else "science_mc" for i in range(n)],
+         "split": ["train" if i < 300 else "dev" for i in range(n)]}
+    for r in ("fast", "tools", "deep", "vote", "forced_code", "forced_rules", "self_check"):
+        t[f"{r}_correct"] = [r == "vote" or (r == "fast" and i % 2 == 1) for i in range(n)]
+        t[f"{r}_cost_s"] = [{"fast": 10.0, "deep": 100.0, "vote": 500.0}.get(r, 50.0)] * n
+    t["self_check_correct"][0] = None
+    pd.DataFrame(t).to_parquet(tmp_path / "router_train_7.parquet")
+    pd.DataFrame({"id": ids, "task": [f"question {i}" for i in ids]}).to_parquet(tmp_path / "pool.parquet")
+    pd.DataFrame({"id": ids, "deep_output_tokens": [100] * n, "deep_wall_seconds": [5.0] * n}).to_parquet(tmp_path / "rt.parquet")
+    (tmp_path / "f500.json").write_text(json.dumps({"pilot_153": ids[:20]}))
+    return ids, np
+
+
+def test_router_data_returns_the_race_split_and_cached_embeddings(tmp_path):
+    """Checks router_data: ids, texts, table, task types, train ids = train split minus test300, test300 as the race draws it, and the embeddings race_routers cached (None when not cached).
+    Guards against: a hand-trained router using a different split or test set than the race it is compared with."""
+    ids, np = _router_fixture(tmp_path)
+    paths = dict(pool=str(tmp_path / "pool.parquet"), router_table=str(tmp_path / "rt.parquet"),
+                 forced500=str(tmp_path / "f500.json"))
+    d = oc.router_data(str(tmp_path), **paths)
+    from flotilla.routers import route_picker as rp
+    assert d["test_ids"] == rp.test300_ids(str(tmp_path / "rt.parquet"), ids[:20]) and len(d["test_ids"]) == 300
+    assert not set(d["train_ids"]) & set(d["test_ids"]) and set(d["train_ids"]) <= set(ids[:300])
+    assert d["ids"] == ids and d["texts"]["q3"] == "question q3" and d["task_type"]["q3"] == "math" and d["X"] is None
+    cache = oc._emb_cache(str(tmp_path), ids, rp.ENCODER)
+    cache.parent.mkdir()
+    np.save(cache, np.eye(len(ids), 4))
+    d = oc.router_data(str(tmp_path), **paths)
+    assert d["X"]["q1"].tolist() == [0, 1, 0, 0] and d["embeddings_file"] == str(cache)
+
+
+def test_eval_router_scores_like_the_race(tmp_path, capsys):
+    """Checks eval_router: accuracy, mean cost and pick share of the given picks (list or dict), always_vote, always_deep and the oracle on the same questions, an unknown route refused, a pick with no verdict counted wrong and listed.
+    Guards against: hand-trained routers scored differently from race_routers' numbers."""
+    import pandas as pd
+    import pytest
+    _router_fixture(tmp_path)
+    t = pd.read_parquet(tmp_path / "router_train_7.parquet")
+    test = ["q0", "q1", "q2", "q3"]
+    res = oc.eval_router(["self_check", "fast", "vote", "fast"], test, t)
+    assert res["router"] == {"n": 4, "accuracy": 75.0, "mean_cost_s": 142.5, "share": {"fast": 50.0, "vote": 25.0, "self_check": 25.0}}
+    assert res["unavailable"] == ["q0"] and res["always_vote"]["accuracy"] == 100.0
+    assert res["always_deep"]["accuracy"] == 0.0 and res["oracle"]["mean_cost_s"] == 255.0
+    assert oc.eval_router({i: "vote" for i in test}, test, t)["router"]["mean_cost_s"] == 500.0
+    with pytest.raises(ValueError, match="not in router_7"):
+        oc.eval_router(["deep_tools"] * 4, test, t)
+    assert "router | 75.0 | 142.5" in capsys.readouterr().out

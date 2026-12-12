@@ -954,12 +954,82 @@ def build_cost_labels(out_dir: str, route_set: str = "router_7", router_table: s
 
 
 # ------------------------------------------------------------------ supervised route picker v1 (2026-12-11)
+def _emb_cache(out_dir: str, ids: list[str], encoder: str) -> Path:
+    import hashlib
+    key = hashlib.sha256(("\n".join(ids) + encoder).encode()).hexdigest()[:12]
+    return Path(out_dir) / "embeddings" / f"{encoder.replace('/', '_')}-{key}.npy"
+
+
+def router_data(out_dir: str, table: str | None = None, encoder: str | None = None, pool: str | None = None,
+                router_table: str | None = None, forced500: str | None = None) -> dict:
+    """What a router needs, nothing more: {"ids", "texts" (id -> question), "table" (router_train_7.parquet: per route
+    <route>_correct and <route>_cost_s), "task_type" (id -> task type), "train_ids" (train split minus test300),
+    "test_ids" (test300, the race's test set), "X" (id -> bge-small embedding from <out_dir>/embeddings/ when cached
+    there by race_routers, else None), "embeddings_file"}. pool, router_table, forced500: local paths; read from the
+    private HF datasets when omitted. Refuses a table with GPQA rows."""
+    import numpy as np
+    import pandas as pd
+    from flotilla.routers import route_picker as rp
+    t = pd.read_parquet(table or str(Path(out_dir) / "router_train_7.parquet"))
+    rp.gpqa_check(t)
+    if pool is None or router_table is None or forced500 is None:
+        from huggingface_hub import hf_hub_download
+        get = lambda repo, f: hf_hub_download(f"mohamedkhaledmk7/{repo}", f, repo_type="dataset")
+        pool = pool or get("flotilla-pool", "pool_1450.parquet")
+        router_table = router_table or get("flotilla-router-data", "router_table.parquet")
+        forced500 = forced500 or get("flotilla-pool", "forced500_ids.json")
+    texts = {r["id"]: r.get("question", r.get("task")) for r in load_rows(pool)}
+    ids = list(t["id"])
+    test = rp.test300_ids(router_table, json.load(open(forced500))["pilot_153"])
+    missing = [i for i in ids if i not in texts] + [i for i in test if i not in set(ids)]
+    if missing:
+        raise ValueError(f"{len(missing)} ids have no question or are not in the table, e.g. {missing[:3]}")
+    ts = set(test)
+    split = dict(zip(t["id"], t["split"]))
+    cache = _emb_cache(out_dir, ids, encoder or rp.ENCODER)
+    X = dict(zip(ids, np.load(cache))) if cache.exists() else None
+    return {"ids": ids, "texts": {i: texts[i] for i in ids}, "table": t, "task_type": dict(zip(t["id"], t["task_type"])),
+            "train_ids": [i for i in ids if split[i] == "train" and i not in ts], "test_ids": test, "X": X,
+            "embeddings_file": str(cache) if X is not None else None}
+
+
+def eval_router(picks, test_ids, table, route_set: str = "router_7") -> dict:
+    """Scores a route per test question exactly as race does (route_picker.evaluate and baselines): accuracy, mean
+    real cost_s, pick share, and always_vote, always_deep and the oracle on the same questions. picks: a list aligned
+    with test_ids, or a dict id -> route. A pick of a route with no verdict or cost on that question counts as wrong
+    and is reported. Returns {"router", "always_vote", "always_deep", "oracle", "unavailable"}."""
+    from flotilla.routers import route_picker as rp
+    from flotilla.routers import route_set as rs_mod
+    routes = rs_mod.routes(route_set)
+    test_ids = list(test_ids)
+    picks = [picks[i] for i in test_ids] if isinstance(picks, dict) else list(picks)
+    if len(picks) != len(test_ids):
+        raise ValueError(f"{len(picks)} picks for {len(test_ids)} test questions")
+    bad = sorted({p for p in picks if p not in routes})
+    if bad:
+        raise ValueError(f"picks name routes not in {route_set}: {bad}")
+    rows = {r["id"]: r for r in table.to_dict("records")}
+    trow = [rows[i] for i in test_ids]
+    av = rp.available(trow, routes)
+    unavailable = [i for i, p, a in zip(test_ids, picks, av) if p not in a]
+    res = {"router": rp.evaluate(trow, picks, routes), **rp.baselines(trow, routes), "unavailable": unavailable}
+    print(f"{len(trow)} test questions")
+    print("policy | accuracy % | mean cost_s | pick share %")
+    for k in ("router", "always_vote", "always_deep", "oracle"):
+        if k in res:
+            e = res[k]
+            print(f"{k} | {e['accuracy']} | {e['mean_cost_s']} | {e['share']}")
+    if unavailable:
+        print(f"{len(unavailable)} picks name a route with no verdict or cost on that question (counted wrong): "
+              f"{unavailable[:5]}")
+    return res
+
+
 def race_routers(out_dir: str, table: str | None = None, kinds=("mlp", "lr", "tabpfn"), save: bool = True, **kw) -> dict:
     """flotilla/routers/route_picker.race on router_train_7.parquet in out_dir (or table): pool questions and test300
     from the private HF datasets, question embeddings cached in <out_dir>/embeddings/ (keyed by encoder and ids).
     Saves the chosen router to <out_dir>/router_7_<kind>/ (heads.joblib, router.json) unless save=False.
     TabPFN needs TABPFN_TOKEN (Colab secret "tf"); without it, that model is skipped. Returns race's result."""
-    import hashlib
     import numpy as np
     import pandas as pd
     from huggingface_hub import hf_hub_download
@@ -971,8 +1041,7 @@ def race_routers(out_dir: str, table: str | None = None, kinds=("mlp", "lr", "ta
     test = rp.test300_ids(get("flotilla-router-data", "router_table.parquet"), pilot153)
     enc = kw.pop("encoder", rp.ENCODER)
     ids = list(t["id"])
-    key = hashlib.sha256(("\n".join(ids) + enc).encode()).hexdigest()[:12]
-    cache = Path(out_dir) / "embeddings" / f"{enc.replace('/', '_')}-{key}.npy"
+    cache = _emb_cache(out_dir, ids, enc)
     if cache.exists():
         X = np.load(cache)
     else:

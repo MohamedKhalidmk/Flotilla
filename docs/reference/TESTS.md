@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-165 tests in 20 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+167 tests in 20 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -156,6 +156,8 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_runner_refuses_stale_code` | Checks that stale_modules finds a loaded flotilla module whose file changed after import, that the runner and rerun_ids then stop before writing or backing up anything, and that a notebook patch does not count. | a git pull in a running Colab kernel leaving the old rules step in memory while the run looks up to date. |
 | `test_build_cost_labels_one_row_per_question_with_gpu_and_tabpfn_costs` | Checks build_cost_labels on a fake pool: gpu_wall routes keep run-03's wall seconds and verdicts, forced routes get the fake TabPFN's smeared prediction (the pilot's mean seconds) from 19 features, API verdicts, forced_rules science_mc flagged, a missing API record left empty, parquet saved, oracles printed. | a cost table mixing up routes or units, training on the wrong route's pilot times, or dropping the uncertainty flag. |
 | `test_route_set_config_is_the_decision_and_oracle_cost_takes_the_cheapest_right_route` | Checks that configs/route_sets/router_7.json holds the 7 decided routes (fast, tools, deep, vote, forced_code, forced_rules, self_check) and its 3 drops, and that oracle_cost takes the cheapest right route per question. | the router choosing from a route list that drifts from the decision record, or an oracle cost that counts wrong or missing routes. |
+| `test_router_data_returns_the_race_split_and_cached_embeddings` | Checks router_data: ids, texts, table, task types, train ids = train split minus test300, test300 as the race draws it, and the embeddings race_routers cached (None when not cached). | a hand-trained router using a different split or test set than the race it is compared with. |
+| `test_eval_router_scores_like_the_race` | Checks eval_router: accuracy, mean cost and pick share of the given picks (list or dict), always_vote, always_deep and the oracle on the same questions, an unknown route refused, a pick with no verdict counted wrong and listed. | hand-trained routers scored differently from race_routers' numbers. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 
