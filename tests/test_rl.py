@@ -294,3 +294,46 @@ def test_cost_sensitivity_reports_flags_for_predicted_costs_and_labels():
     assert sv.flags({"picks_changed_pct": 6, "policy": {"d_accuracy": 0, "d_cost_pct": 12}}) == [
         "picks changed 6.0%", "policy cost +12.0%"]
     assert rep["any_flagged"] == sorted(k for p in ("a", "b") for k, v in rep[p].items() if v["flagged"])
+
+
+def test_token_cost_relabels_replay_and_live_runs_while_the_budget_still_charges_wall_seconds(tmp_path):
+    """Checks the GPU-independent cost: a saved run's cost is tokens_out + W * tokens_in in the tokens unit (wall seconds in the seconds unit), the offline policy's cost heads learn tokens, a live API record's cost comes from its token counts while the budget and the spend ledger are charged its wall seconds, the window metrics carry wall seconds, tokens and H100-equivalent seconds, and the default lam is per token.
+    Guards against: a reward whose lam silently changes with the GPU, or a budget or shutdown driven by tokens."""
+    from flotilla.rl import env as E
+    from flotilla.rl.policy import LAM_TOKENS, lam_for
+    env, X = _fake_env(60)
+    rec = {"tokens_out": 1000, "tokens_in": 500, "cost_s": 42.0}
+    assert E.cost_tokens(rec, 0.2) == 1100.0 and E.cost_tokens({"tokens_out": None, "tokens_in": None}) is None
+    assert E.with_costs(dict(rec), "seconds")["cost"] == 42.0
+    t = E.with_costs(dict(rec), "tokens", 0.2)
+    assert t["cost"] == 1100.0 and t["h100_equiv_s"] == E.H100_S_PER_TOKEN * 1100 + E.H100_S_PER_RUN
+    b = Budget(100, 3600.0)
+    rp = ReplayEnv(env, b, "tokens", 0.5)
+    r = rp.run({"id": "q0"}, "deep")
+    assert r["cost"] == 100 + 0.5 * 50 and r["cost_s"] == 100.0 and b.seconds == 100.0 and b.spent_usd == 100.0
+    assert ReplayEnv(env, Budget(100, 1.0), "seconds").run({"id": "q0"}, "vote")["cost"] == 400.0
+    pol = lr.offline_policy(env, X, env["train_ids"])
+    assert pol.cost_unit == "tokens" and pol.lam == LAM_TOKENS == lam_for("tokens") and lam_for("seconds") == lr.LAM
+    assert all(c == 100 + E.TOKEN_W * 50 for d in pol.data.values() for _, _, c in d)
+    assert lr.offline_policy(env, X, env["train_ids"], cost_unit="seconds").data["vote"][0][2] == 400.0
+    import time
+    from flotilla.rl.spend import Ledger
+    lb = Budget(10.0, 1.861, ledger=Ledger(tmp_path / "spend.json", created=time.time()))
+    live = E.LiveEnv("http://unused", ROUTES, lb, grade=lambda it, ans: ans == "4")
+    q = {"id": "q1", "question": "2+2", "task_type": "math", "ground_truth": "4"}
+    api = {"final_answer": "4", "wall_seconds": 300.0, "tokens_out": 2000, "tokens_in": 1000}
+    lb.charge(api["wall_seconds"])              # what LiveEnv.run charges: the record's wall seconds
+    out = live.record(q, api, 300.0)
+    assert out["correct"] and out["cost"] == 2000 + E.TOKEN_W * 1000 and out["cost_s"] == 300.0
+    assert lb.seconds == 300.0 and lb.spent_usd < 300 / 3600 * 1.861     # the ledger, not tokens or seconds
+    est = live.record(q, {"final_answer": "4", "wall_seconds": 100.0}, 100.0)
+    assert est["cost_tokens_estimated"] and abs(est["h100_equiv_s"] - 100.0) < 1e-9
+    env, X = _fake_env()
+    lr.dry_run("unused", str(tmp_path / "dry"), window=20, env=env, X=X, passes=1, seed=3)
+    rows = metrics.read_rows(tmp_path / "dry")
+    for k in ("cost_s", "cost_tokens", "h100_equiv_s", "always_deep_cost_s", "always_deep_cost_tokens",
+              "always_deep_h100_equiv_s", "serial_cost_usd"):
+        assert all(k in m for m in rows), k
+    assert rows[0]["cost_unit"] == "tokens" and rows[0]["lam"] == LAM_TOKENS
+    run = json.loads(open(tmp_path / "dry" / "runs.jsonl").readline())
+    assert run["cost"] == run["cost_tokens"] == 100 + E.TOKEN_W * 50 and run["wall_seconds"] > 0

@@ -2,17 +2,30 @@
 question and the step-1 run's signals. Every head is an ensemble of K copies fit on bootstrap samples; Thompson
 sampling draws one copy per decision, so exploration shrinks as the copies agree.
 
-- Step-1 heads (per route): P(correct | question embedding) and log cost_s | embedding.
+- Step-1 heads (per route): P(correct | question embedding) and log1p cost | embedding.
 - Flip head (one, shared): P(the step-1 answer is right | embedding, run signals, step-1 route).
-- Reward = correct - lam * cost_s. Step 1 maximizes sampled p - lam * cost; step 2 escalates to b when the sampled
-  gain p_b - p_right(a) - lam * cost_b is positive (stage 2's first window: deep, then vote when P(right) < 0.7)."""
+- Reward = correct - lam * cost. Step 1 maximizes sampled p - lam * cost; step 2 escalates to b when the sampled
+  gain p_b - p_right(a) - lam * cost_b is positive (stage 2's first window: deep, then vote when P(right) < 0.7).
+- cost is the run record's "cost" (flotilla.rl.env.with_costs): cost_tokens = tokens_out + 0.18 * tokens_in in the
+  tokens unit (the default since 2026-12-12, lam = LAM_TOKENS per token), wall seconds in the seconds unit (lam = LAM
+  per second). A record without "cost" falls back to cost_s."""
 import math
 
 import numpy as np
 
 K = 5
 LAM = 3e-4           # per second: deep's ~108 s costs 0.032 of a right answer (offline, 1e-3 drops to 91.8%)
+# per cost token: the value whose starting policy (offline_policy on chain_env's train ids, seed 0) best matches the
+# seconds policy at LAM on the held-out ids: 90.8% of step-1 picks, 97.1% of step-2 escalations (2026-12-12)
+LAM_TOKENS = 1.1e-5
 INIT_THRESHOLD = 0.7
+
+
+def lam_for(unit: str, lam: float | None = None) -> float:
+    """lam as given, else the default for the cost unit (LAM_TOKENS per token, LAM per second)."""
+    if lam is not None:
+        return lam
+    return LAM_TOKENS if unit == "tokens" else LAM
 
 
 def signal_vector(rec: dict) -> np.ndarray:
@@ -74,13 +87,14 @@ class Ensemble:
 
 
 class Policy:
-    def __init__(self, routes: list[str], lam: float = LAM, k: int = K, seed: int = 0):
-        self.routes, self.lam, self.k, self.seed = list(routes), lam, k, seed
+    def __init__(self, routes: list[str], lam: float = LAM, k: int = K, seed: int = 0, cost_unit: str = "seconds"):
+        """cost_unit only labels what the cost heads and lam are in ("tokens" or "seconds")."""
+        self.routes, self.lam, self.k, self.seed, self.cost_unit = list(routes), lam, k, seed, cost_unit
         self.rng = np.random.default_rng(seed)
         self.p = {r: Ensemble("clf", k, seed + i) for i, r in enumerate(self.routes)}
         self.c = {r: Ensemble("reg", k, seed + 100 + i) for i, r in enumerate(self.routes)}
         self.flip = Ensemble("clf", k, seed + 200)
-        self.data = {r: [] for r in self.routes}       # (embedding, correct, cost_s)
+        self.data = {r: [] for r in self.routes}       # (embedding, correct, cost in the cost unit)
         self.flip_data = []                             # (features, correct)
         self.round = 0
 
@@ -90,10 +104,11 @@ class Policy:
         return np.concatenate([x, signal_vector(rec), onehot])
 
     def observe(self, x: np.ndarray, route: str, rec: dict) -> None:
-        """One observed run: step-1 data for its route, flip data for its signals."""
+        """One observed run: step-1 data for its route (its cost: rec["cost"], else cost_s), flip data for its signals."""
         if rec.get("correct") is None:
             return
-        self.data[route].append((x, bool(rec["correct"]), float(rec.get("cost_s") or 0.0)))
+        cost = rec["cost"] if "cost" in rec else rec.get("cost_s")
+        self.data[route].append((x, bool(rec["correct"]), float(cost or 0.0)))
         self.flip_data.append((self.flip_features(x, route, rec), bool(rec["correct"])))
 
     def fit(self) -> None:
@@ -118,7 +133,7 @@ class Policy:
         return pick, a.mean(0)
 
     def route_scores(self, x: np.ndarray, routes=None, explore: bool = True) -> dict:
-        """{route: (sampled p, sampled cost_s, mean p, mean cost_s)} for one question."""
+        """{route: (sampled p, sampled cost, mean p, mean cost)} for one question (cost in the policy's unit)."""
         X = x[None, :]
         out = {}
         for r in routes or self.routes:

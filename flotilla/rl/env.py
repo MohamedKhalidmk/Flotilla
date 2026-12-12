@@ -1,8 +1,16 @@
 """Where the learner's questions are answered: ReplayEnv plays back the saved 1,450 runs (overlap_check.chain_env) as
 if they were live, LiveEnv asks the Flotilla API on the GPU instance and grades with the pool's grader.
 
-Both return the same record for (question, route): correct, cost_s, answer, norm_answer and the run signals
-(CHAIN_SIGNALS), and both keep the budget (US$ from GPU seconds at usd_per_gpu_hour)."""
+Both return the same record for (question, route): correct, cost_s (wall seconds), cost_tokens, h100_equiv_s, cost (what
+the policy and the reward see, in the cost unit), answer, norm_answer and the run signals (CHAIN_SIGNALS), and both keep
+the budget (US$ from wall seconds or the spend ledger; never from tokens).
+
+Cost unit (2026-12-12): the reward's cost is GPU-independent by default, cost_tokens = tokens_out + TOKEN_W * tokens_in
+per route run (every model call of the run summed, as the API record and regular_route_traces.parquet count them).
+TOKEN_W is the ratio of the tokens_in and tokens_out coefficients of run-03's per-run H100 wall seconds regressed on
+both (no intercept, pooled over the single-sample routes fast, tools, deep, deep_tools; R^2 0.92). h100_equiv_s maps
+tokens back to run-03 H100 seconds for reporting (H100_S_PER_TOKEN * cost_tokens + H100_S_PER_RUN, R^2 0.93 on those
+runs). cost_unit "seconds" restores the old cost (cost = cost_s)."""
 import json
 import math
 import time
@@ -10,6 +18,36 @@ import urllib.request
 
 SIGNALS = ["verifier_verdict", "verifier_attempts", "hit_length", "tokens_out", "tokens_in", "model_calls",
            "tool_calls", "self_check_rounds", "self_check_failed", "self_check_revised"]
+
+
+TOKEN_W = 0.18                # tokens_in weight in cost_tokens (run-03 fit, 95% bootstrap 0.14 to 0.23)
+H100_S_PER_TOKEN = 0.01783    # run-03 H100 wall seconds per cost token (fit with an intercept)
+H100_S_PER_RUN = 14.29        # run-03 H100 wall seconds per run not explained by tokens
+COST_UNITS = ("tokens", "seconds")
+
+
+def cost_tokens(rec: dict, w: float = TOKEN_W) -> float | None:
+    """tokens_out + w * tokens_in of one route run (None when the run has no token counts)."""
+    to, ti = rec.get("tokens_out"), rec.get("tokens_in")
+    to, ti = (None if v is None or (isinstance(v, float) and math.isnan(v)) else float(v) for v in (to, ti))
+    if to is None and ti is None:
+        return None
+    return (to or 0.0) + w * (ti or 0.0)
+
+
+def h100_equiv_s(ct: float | None) -> float | None:
+    """Run-03 H100-equivalent wall seconds of one run from its cost_tokens (for the model card, not the budget)."""
+    return None if ct is None else H100_S_PER_TOKEN * ct + H100_S_PER_RUN
+
+
+def with_costs(rec: dict, unit: str = "tokens", w: float = TOKEN_W) -> dict:
+    """rec plus cost_tokens, h100_equiv_s and cost (cost_tokens in the tokens unit, cost_s in the seconds unit)."""
+    if unit not in COST_UNITS:
+        raise ValueError(f"cost unit {unit!r}: one of {COST_UNITS}")
+    rec["cost_tokens"] = cost_tokens(rec, w)
+    rec["h100_equiv_s"] = h100_equiv_s(rec["cost_tokens"])
+    rec["cost"] = rec["cost_tokens"] if unit == "tokens" else rec.get("cost_s")
+    return rec
 
 
 def overlap_check():
@@ -41,7 +79,8 @@ class Budget:
       reporting only.
     - Dry run (no ledger): spent is the summed per-question seconds x usd_per_gpu_hour, an upper bound (questions
       one at a time).
-    limit_usd is the learner's limit, the 15% held back for final benchmarks already taken off."""
+    limit_usd is the learner's limit, the 15% held back for final benchmarks already taken off. charge() takes wall
+    seconds whatever the reward's cost unit: tokens drive the reward only, never the budget or the shutdown."""
 
     def __init__(self, limit_usd: float, usd_per_gpu_hour: float, ledger=None):
         self.limit_usd, self.rate, self.ledger, self.seconds = limit_usd, usd_per_gpu_hour, ledger, 0.0
@@ -63,13 +102,16 @@ class Budget:
 
 
 class ReplayEnv:
-    """The saved runs as a live environment. env: overlap_check.chain_env's dict. run() charges the budget."""
+    """The saved runs as a live environment. env: overlap_check.chain_env's dict. Each run's cost is relabelled in the
+    cost unit (tokens: tokens_out + token_w * tokens_in from the saved run's token counts); run() charges the budget
+    the run's seconds (cost_s)."""
 
-    def __init__(self, env: dict, budget: Budget):
-        self.routes, self.budget = env["routes"], budget
+    def __init__(self, env: dict, budget: Budget, cost_unit: str = "tokens", token_w: float = TOKEN_W):
+        self.routes, self.budget, self.cost_unit, self.token_w = env["routes"], budget, cost_unit, token_w
         self.task_type = env["task_type"]
         self.runs = env["runs"]
-        self._rows = {k: {c: _clean(v) for c, v in r.items()} for k, r in self.runs.to_dict("index").items()}
+        self._rows = {k: with_costs({c: _clean(v) for c, v in r.items()}, cost_unit, token_w)
+                      for k, r in self.runs.to_dict("index").items()}
 
     def has(self, qid: str, route: str) -> bool:
         r = self._rows.get((qid, route))
@@ -88,18 +130,22 @@ class ReplayEnv:
 
 class LiveEnv:
     """The Flotilla API on the GPU instance: POST {api}/run {"id", "question", "task_type", "route"} returns the
-    trace record fields (final_answer, wall_seconds and SIGNALS). Graded here with overlap_check.grade (the pool's
-    graders); the cost is the run's wall seconds. Code rows carry their tests in row["tests"] (JSON)."""
+    trace record fields (final_answer, wall_seconds and SIGNALS; tokens_in and tokens_out summed over every model call
+    of the run). Graded here with overlap_check.grade (the pool's graders). The budget is charged the run's wall
+    seconds (cost_s; with a ledger the budget reads the ledger); the policy and the reward see cost, the record's
+    tokens_out + token_w * tokens_in in the tokens unit (a record without token counts falls back to its wall seconds
+    mapped to tokens by the run-03 fit, cost_tokens_estimated True) or the wall seconds in the seconds unit. Code rows
+    carry their tests in row["tests"] (JSON)."""
 
-    def __init__(self, api: str, routes: list[str], budget: Budget, timeout_s: float = 3600, grade=None):
+    def __init__(self, api: str, routes: list[str], budget: Budget, timeout_s: float = 3600, grade=None,
+                 cost_unit: str = "tokens", token_w: float = TOKEN_W):
         self.api, self.routes, self.budget, self.timeout_s = api.rstrip("/"), routes, budget, timeout_s
-        self.grade = grade
+        self.grade, self.cost_unit, self.token_w = grade, cost_unit, token_w
 
     def has(self, qid: str, route: str) -> bool:
         return True
 
     def run(self, q: dict, route: str) -> dict:
-        from flotilla.routers import label_loop
         oc = overlap_check()
         body = json.dumps({"id": q["id"], "question": q["question"], "task_type": q["task_type"],
                            "route": route}).encode()
@@ -109,12 +155,24 @@ class LiveEnv:
             rec = json.loads(resp.read())
         cost = float(rec.get("wall_seconds") or (time.time() - t0))
         self.budget.charge(cost)
+        return self.record(q, rec, cost, oc)
+
+    def record(self, q: dict, rec: dict, cost: float, oc=None) -> dict:
+        """The learner's record of one API record: graded, with its costs (cost_s = wall seconds)."""
+        from flotilla.routers import label_loop
+        oc = oc or overlap_check()
         it = oc.item({**q, "ground_truth": q.get("ground_truth")},
                      {q["id"]: json.loads(q["tests"])} if q["task_type"] == "code" else None)
         if isinstance(it.get("ground_truth"), str) and it["ground_truth"]:
             it["ground_truth"] = json.loads(it["ground_truth"])
         correct = (self.grade or label_loop.grade)(it, rec.get("final_answer"))
         ans = rec.get("final_answer")
-        return {"correct": bool(correct), "cost_s": cost, "answer": ans,
-                "norm_answer": oc.norm_answer(q["task_type"], ans, q["question"]),
-                **{k: rec.get(k) for k in SIGNALS}, "raw": rec}
+        out = with_costs({"correct": bool(correct), "cost_s": cost, "answer": ans,
+                          "norm_answer": oc.norm_answer(q["task_type"], ans, q["question"]),
+                          **{k: rec.get(k) for k in SIGNALS}, "raw": rec}, self.cost_unit, self.token_w)
+        if out["cost_tokens"] is None:
+            out["cost_tokens"] = max(0.0, (cost - H100_S_PER_RUN) / H100_S_PER_TOKEN)
+            out["h100_equiv_s"], out["cost_tokens_estimated"] = h100_equiv_s(out["cost_tokens"]), True
+            if self.cost_unit == "tokens":
+                out["cost"] = out["cost_tokens"]
+        return out

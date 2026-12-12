@@ -25,11 +25,18 @@ with its reason; a stop, the end of stage 4 and the budget limit are decisions f
 checkpoints, writes pending_decision.json, calls the pause hook and waits for decision.json
 ({"action": "next" | "repeat" | "stop"}).
 
+Cost (2026-12-12): the reward and the policy's cost heads use the cost unit, by default tokens (cost_tokens =
+tokens_out + token_w * tokens_in per route run, all model calls summed; lam per token, LAM_TOKENS), so the same lam
+holds on any GPU. --cost-unit seconds restores wall seconds (lam per second, LAM). The budget never uses tokens: it is
+the spend ledger live (uptime x price + disk) and summed wall seconds in the dry run. Every run and window still logs
+wall seconds (cost_s, wall_seconds) and serial_cost_usd, plus cost_tokens and h100_equiv_s (run-03 H100-equivalent
+seconds from tokens, flotilla.rl.env.h100_equiv_s); the always-deep reference carries all three.
+
 
     python -m flotilla.rl.learner dry-run --dir $DIR --run-dir runs/rl-dry --serve
     python -m flotilla.rl.learner live --dir $DIR --stream rl_stream_5000.parquet --api http://localhost:8000 \
         --run-dir /data/rl --budget-usd 167.45 --usd-per-gpu-hour 1.861 --spend-ledger /data/rl/spend.json \
-        --pause-cmd "make -C ~/flotilla-deploy pause"
+        --pause-cmd "make -C ~/flotilla-deploy pause" --cost-unit tokens --token-w 0.18 --lam 1.1e-05
 """
 import argparse
 import json
@@ -41,8 +48,8 @@ from pathlib import Path
 
 import numpy as np
 
-from flotilla.rl.env import Budget, LiveEnv, ReplayEnv, overlap_check
-from flotilla.rl.policy import INIT_THRESHOLD, LAM, Policy
+from flotilla.rl.env import TOKEN_W, Budget, LiveEnv, ReplayEnv, overlap_check, with_costs
+from flotilla.rl.policy import INIT_THRESHOLD, LAM, LAM_TOKENS, Policy, lam_for  # noqa: F401
 
 RUNNING = 3
 LEVEL = 0.5      # accuracy points: a running accuracy this much above the stage's best counts as progress
@@ -63,7 +70,22 @@ def outcome(step1_correct: bool, escalated: bool, final_correct: bool) -> str:
         return "wasted" if final_correct else "broke"
     return "fixed" if final_correct else "both_wrong"
 RUN_FIELDS = ["id", "route", "source", "task_type", "tokens_in", "tokens_out", "model_calls", "calls", "tool_calls",
-              "hit_length", "wall_seconds", "correct", "verifier_verdict", "verifier_attempts"]
+              "hit_length", "wall_seconds", "correct", "verifier_verdict", "verifier_attempts", "cost_tokens",
+              "h100_equiv_s", "cost_tokens_estimated"]
+COSTS = ("cost_s", "cost", "cost_tokens", "h100_equiv_s")   # wall seconds, the reward's cost, tokens, H100-equiv s
+
+
+def run_costs(rec: dict) -> dict:
+    """One run's costs as floats (missing as 0): cost_s (wall seconds), cost (the reward's unit), cost_tokens,
+    h100_equiv_s. cost falls back to cost_s for a record without one."""
+    f = lambda v: float(v or 0)
+    return {"cost_s": f(rec.get("cost_s")), "cost": f(rec["cost"] if "cost" in rec else rec.get("cost_s")),
+            "cost_tokens": f(rec.get("cost_tokens")), "h100_equiv_s": f(rec.get("h100_equiv_s"))}
+
+
+def _add(out: dict, rec: dict) -> None:
+    for k, v in run_costs(rec).items():
+        out[k] = out.get(k, 0.0) + v
 
 
 class Learner:
@@ -92,6 +114,7 @@ class Learner:
         log.append({"id": q["id"], "route": route, "source": q.get("source"), "task_type": q.get("task_type"),
                     "final_answer": rec.get("answer"), "wall_seconds": rec.get("cost_s"),
                     "serial_cost_usd": round(float(rec.get("cost_s") or 0) / 3600 * self.env.budget.rate, 6),
+                    "cost": rec.get("cost"),
                     **{k: rec.get(k) for k in RUN_FIELDS if k in rec and k not in ("id", "route")},
                     "stage": self.state["stage"], "window": self.state["window"]})
         return rec
@@ -109,9 +132,10 @@ class Learner:
         pol.observe(x, a, ra)
         out = {"id": q["id"], "stage": st, "step1": a, "step1_correct": bool(ra["correct"]), "step2": "stop",
                "step2_correct": None, "final": a, "explored": explored, "correct": ra["correct"],
-               "cost_s": float(ra.get("cost_s") or 0), "pass": q.get("pass", 1)}
+               **run_costs(ra), "pass": q.get("pass", 1)}
         if a == "deep":
-            out["deep_correct"], out["deep_cost_s"] = bool(ra["correct"]), float(ra.get("cost_s") or 0)
+            out["deep_correct"] = bool(ra["correct"])
+            out.update({f"deep_{k}": v for k, v in run_costs(ra).items()})
         if st == 1:
             return out
         out["outcome"] = "kept" if ra["correct"] else "missed"
@@ -128,8 +152,8 @@ class Learner:
                                                               else None)[0]
         rb = self._run(q, b, log)
         pol.observe(x, b, rb)
-        out.update(step2=b, step2_correct=bool(rb["correct"]), final=b, correct=rb["correct"],
-                   cost_s=out["cost_s"] + float(rb.get("cost_s") or 0))
+        out.update(step2=b, step2_correct=bool(rb["correct"]), final=b, correct=rb["correct"])
+        _add(out, rb)
         if st == 4 and "vote" not in (a, b) and "vote" in allowed:
             oc = overlap_check()
             agree = oc.answers_agree(q["task_type"], ra.get("norm_answer"), rb.get("norm_answer"), sympy=False)
@@ -137,8 +161,8 @@ class Learner:
             if not agree:
                 rv = self._run(q, "vote", log)
                 pol.observe(x, "vote", rv)
-                out.update(step3="vote", step3_correct=bool(rv["correct"]), final="vote", correct=rv["correct"],
-                           cost_s=out["cost_s"] + float(rv.get("cost_s") or 0))
+                out.update(step3="vote", step3_correct=bool(rv["correct"]), final="vote", correct=rv["correct"])
+                _add(out, rv)
         return out
 
     # -------------------------------------------------------------- one window
@@ -155,8 +179,7 @@ class Learner:
         for i, q in enumerate(qs):
             if i in ref_idx and self.env.has(q["id"], "deep"):
                 r = self._run(q, "deep", log)
-                s["ref"].append({"window": s["window"], "correct": bool(r["correct"]),
-                                 "cost_s": float(r.get("cost_s") or 0)})
+                s["ref"].append({"window": s["window"], "correct": bool(r["correct"]), **run_costs(r)})
                 self.policy.observe(self._x(q), "deep", r)
             else:
                 outs.append(self.answer(q, log))
@@ -167,7 +190,8 @@ class Learner:
                 o["outcome"] = outcome(o["step1_correct"], o["step2"] != "stop", bool(o["correct"]))
                 chains.append({k: o.get(k) for k in ("id", "stage", "step1", "step1_correct", "step2", "step2_correct",
                                                       "step3", "step3_correct", "final", "correct", "outcome",
-                                                      "p_right", "cost_s", "explored")} | {"window": s["window"]})
+                                                      "p_right", "cost_s", "cost_tokens", "h100_equiv_s", "explored")}
+                              | {"window": s["window"]})
         if chains:
             with open(self.run_dir / "chains.jsonl", "a") as f:
                 for c in chains:
@@ -177,7 +201,7 @@ class Learner:
                 s["paired"].append({"window": s["window"], "stage": s["stage"],
                                     "d_acc": float(o["correct"]) - float(o["deep_correct"]),
                                     "d_reward": float(o["correct"]) - float(o["deep_correct"])
-                                    - self.policy.lam * (o["cost_s"] - o["deep_cost_s"])})
+                                    - self.policy.lam * (o["cost"] - o["deep_cost"])})
         self.policy.fit()
         with open(self.run_dir / "runs.jsonl", "a") as f:
             for r in log:
@@ -196,15 +220,20 @@ class Learner:
         s, pol = self.state, self.policy
         n = len(outs) or 1
         paired = [o for o in outs if "deep_correct" in o]
+        ref_costs = {}
         if s["stage"] >= 2 and paired:      # deep's own step-1 answers on these questions
             ref_acc = 100 * np.mean([o["deep_correct"] for o in paired])
-            ref_cost = float(np.mean([o["deep_cost_s"] for o in paired]))
+            ref_costs = {k: float(np.mean([o.get(f"deep_{k}", 0.0) for o in paired])) for k in COSTS}
             ref_kind = "paired"
         else:                               # stage 1: the pooled reference slice
             ref_w = s["ref"]
             ref_acc = 100 * np.mean([r["correct"] for r in ref_w]) if ref_w else None
-            ref_cost = float(np.mean([r["cost_s"] for r in ref_w])) if ref_w else None
+            if ref_w:
+                ref_costs = {k: float(np.mean([r.get(k, r["cost_s"] if k == "cost" else 0.0) for r in ref_w]))
+                             for k in COSTS}
             ref_kind = "reference slice"
+        ref_cost = ref_costs.get("cost_s")
+        rnd = lambda v, d=2: None if v is None else round(v, d)
         passes = [o.get("pass", 1) for o in outs]
         acc = 100 * sum(o["correct"] for o in outs) / n
         cost = sum(o["cost_s"] for o in outs) / n
@@ -214,7 +243,13 @@ class Learner:
                 "always_deep_cost_s": None if ref_cost is None else round(ref_cost, 2),
                 "gap_to_deep": None if ref_acc is None else round(acc - float(ref_acc), 2),
                 "cost_s": round(cost, 2),
-                "reward": round(sum(o["correct"] - pol.lam * o["cost_s"] for o in outs) / n, 4),
+                "cost_tokens": round(sum(o.get("cost_tokens", 0.0) for o in outs) / n, 1),
+                "h100_equiv_s": round(sum(o.get("h100_equiv_s", 0.0) for o in outs) / n, 2),
+                "always_deep_cost_tokens": rnd(ref_costs.get("cost_tokens"), 1),
+                "always_deep_h100_equiv_s": rnd(ref_costs.get("h100_equiv_s")),
+                "serial_cost_usd": round(cost / 3600 * b.rate, 6),
+                "cost_unit": getattr(pol, "cost_unit", "seconds"), "lam": pol.lam,
+                "reward": round(sum(o["correct"] - pol.lam * o.get("cost", o["cost_s"]) for o in outs) / n, 4),
                 "pick_share": {r: round(100 * sum(o["step1"] == r for o in outs) / n, 1) for r in pol.routes},
                 "explore_share": round(100 * sum(o["explored"] for o in outs) / n, 1),
                 "escalation_share": round(100 * sum(o["step2"] != "stop" for o in outs) / n, 1),
@@ -288,7 +323,7 @@ class Learner:
         acc = sum(m["accuracy"] * m["n_policy"] for m in last) / max(n_pol, 1)
         rew = sum(m["reward"] * m["n_policy"] for m in last) / max(n_pol, 1)
         ra = 100 * float(np.mean([r["correct"] for r in ref_w]))
-        rr = float(np.mean([r["correct"] - lam * r["cost_s"] for r in ref_w]))
+        rr = float(np.mean([r["correct"] - lam * r.get("cost", r["cost_s"]) for r in ref_w]))
         se = 100 * math.sqrt(max(acc / 100 * (1 - acc / 100), 1e-4) / max(n_pol, 1)
                              + max(ra / 100 * (1 - ra / 100), 1e-4) / len(ref_w))
         lo, hi = acc - ra - CI_Z * se, acc - ra + CI_Z * se
@@ -377,21 +412,25 @@ class Learner:
                 break
             n += 1
             print(f"window {m['window']} stage {m['stage']}: accuracy {m['accuracy']} (always-deep "
-                  f"{m['always_deep_accuracy']}), cost {m['cost_s']} s, escalation {m['escalation_share']}%, "
+                  f"{m['always_deep_accuracy']}), cost {m['cost_tokens']} tokens, {m['cost_s']} s wall, "
+                  f"{m['h100_equiv_s']} H100-equiv s, escalation {m['escalation_share']}%, "
                   f"explore {m['explore_share']}%, ${m['budget_spent_usd']} | {self.state['last_decision']}",
                   flush=True)
         return self.state["history"]
 
 
 # ------------------------------------------------------------------ offline start
-def offline_policy(env: dict, X: dict, ids: list[str], lam: float = LAM, seed: int = 0) -> Policy:
-    """The offline policy: every saved (id, route) run on ids (chain_env's train ids) observed, then fit."""
-    pol = Policy(env["routes"], lam=lam, seed=seed)
+def offline_policy(env: dict, X: dict, ids: list[str], lam: float | None = None, seed: int = 0,
+                   cost_unit: str = "tokens", token_w: float = TOKEN_W) -> Policy:
+    """The offline policy: every saved (id, route) run on ids (chain_env's train ids) observed, then fit. Each run's
+    cost is relabelled in cost_unit (tokens: tokens_out + token_w * tokens_in from chain_env's token counts; seconds:
+    cost_s). lam: per unit, default lam_for(cost_unit)."""
+    pol = Policy(env["routes"], lam=lam_for(cost_unit, lam), seed=seed, cost_unit=cost_unit)
     rows = env["runs"].to_dict("index")
     from flotilla.rl.env import _clean
     for i in ids:
         for r in env["routes"]:
-            rec = {k: _clean(v) for k, v in rows[(i, r)].items()}
+            rec = with_costs({k: _clean(v) for k, v in rows[(i, r)].items()}, cost_unit, token_w)
             if rec.get("has_run") and rec.get("correct") is not None:
                 pol.observe(np.asarray(X[i]), r, rec)
     pol.fit()
@@ -431,12 +470,13 @@ def embeddings_for(out_dir: str, ids: list[str], texts: dict) -> dict:
     return dict(zip(ids, E))
 
 
-def dry_run(out_dir: str, run_dir: str, window: int = 50, ref_frac: float = REF_FRAC, lam: float = LAM,
+def dry_run(out_dir: str, run_dir: str, window: int = 50, ref_frac: float = REF_FRAC, lam: float | None = None,
             budget_usd: float = 167.45, usd_per_gpu_hour: float = 1.861, seed: int = 20261212, env: dict | None = None,
-            X: dict | None = None, max_windows: int | None = None, passes: int = 1, **paths) -> list[dict]:
+            X: dict | None = None, max_windows: int | None = None, passes: int = 1, cost_unit: str = "tokens",
+            token_w: float = TOKEN_W, **paths) -> list[dict]:
     """The whole loop on the saved runs: offline policy from chain_env's train ids, then the other questions
     replayed as a live stream (shuffled; passes > 1 replays them again) through the stages, decisions answered
-    "next" without waiting."""
+    "next" without waiting. Reward cost in cost_unit (lam default lam_for(cost_unit)); budget in summed seconds."""
     oc = overlap_check()
     env = env or oc.chain_env(out_dir, sympy=False, **paths)
     if X is None:
@@ -452,9 +492,9 @@ def dry_run(out_dir: str, run_dir: str, window: int = 50, ref_frac: float = REF_
     tt = env["task_type"]
     n_base = len(base)
     stream = [{"id": i, "task_type": tt[i], "pass": k // n_base + 1} for k, i in enumerate(stream_ids)]
-    pol = offline_policy(env, X, env["train_ids"], lam=lam, seed=seed)
+    pol = offline_policy(env, X, env["train_ids"], lam=lam, seed=seed, cost_unit=cost_unit, token_w=token_w)
     budget = Budget(budget_usd, usd_per_gpu_hour)
-    lr = Learner(pol, ReplayEnv(env, budget), stream, X, run_dir, window=window, ref_frac=ref_frac,
+    lr = Learner(pol, ReplayEnv(env, budget, cost_unit, token_w), stream, X, run_dir, window=window, ref_frac=ref_frac,
                  auto_decision="next", seed=seed)
     print(f"dry run: offline policy on {len(train)} train questions, {len(stream)} replayed as live in windows of "
           f"{window}" + (f" ({passes} passes; passes 2+ are seen questions)" if passes > 1 else ""), flush=True)
@@ -479,7 +519,8 @@ def pass_summary(hist: list[dict]) -> list[dict]:
         avg = lambda k: round(sum((m.get(k) or 0) * m["n_policy"] for m in w) / n, 2)
         out.append({"pass": p, "seen_questions": p > 1, "windows": len(w), "stages": sorted({m["stage"] for m in w}),
                     "accuracy": avg("accuracy"), "always_deep_same_questions": avg("always_deep_same_questions"),
-                    "cost_s": avg("cost_s"), "escalation_share": avg("escalation_share")})
+                    "cost_s": avg("cost_s"), "cost_tokens": avg("cost_tokens"), "h100_equiv_s": avg("h100_equiv_s"),
+                    "escalation_share": avg("escalation_share")})
     return out
 
 
@@ -492,7 +533,11 @@ def main() -> None:
         p.add_argument("--run-dir", required=True)
         p.add_argument("--window", type=int, default=50 if name == "dry-run" else 100)
         p.add_argument("--ref-frac", type=float, default=REF_FRAC, help="stage 1's always-deep reference slice")
-        p.add_argument("--lam", type=float, default=LAM)
+        p.add_argument("--cost-unit", choices=("tokens", "seconds"), default="tokens",
+                       help="the reward's cost: tokens_out + W * tokens_in per run (GPU-independent) or wall seconds")
+        p.add_argument("--token-w", type=float, default=TOKEN_W, help="W, the tokens_in weight in the token cost")
+        p.add_argument("--lam", type=float, default=None,
+                       help=f"cost weight per unit; default {LAM_TOKENS:g} per token, {LAM:g} per second")
         p.add_argument("--budget-usd", type=float, default=167.45, help="US$197 credit minus the 15%% held back")
         p.add_argument("--usd-per-gpu-hour", type=float, default=1.861, help="g6e.xlarge on-demand, us-east-1")
         if name == "dry-run":
@@ -516,7 +561,7 @@ def main() -> None:
         metrics.serve_background(a.run_dir)
     if a.cmd == "dry-run":
         dry_run(a.dir, a.run_dir, a.window, a.ref_frac, a.lam, a.budget_usd, a.usd_per_gpu_hour, passes=a.passes,
-                **paths)
+                cost_unit=a.cost_unit, token_w=a.token_w, **paths)
     else:
         import pyarrow.parquet as pq
         from flotilla.routers import route_picker as rp
@@ -526,11 +571,12 @@ def main() -> None:
         X = embeddings_for(a.dir, d["ids"], d["texts"])
         stream = pq.read_table(a.stream).to_pylist()
         rp.gpqa_check(__import__("pandas").DataFrame(stream))
-        pol = offline_policy(env, X, env["train_ids"], lam=a.lam)
+        pol = offline_policy(env, X, env["train_ids"], lam=a.lam, cost_unit=a.cost_unit, token_w=a.token_w)
         from flotilla.rl.spend import Ledger
         budget = Budget(a.budget_usd, a.usd_per_gpu_hour, ledger=Ledger(a.spend_ledger, a.usd_per_gpu_hour, a.disk_gb))
         emb = Embedder()
-        lr = Learner(pol, LiveEnv(a.api, env["routes"], budget), stream, emb, a.run_dir, window=a.window,
+        lr = Learner(pol, LiveEnv(a.api, env["routes"], budget, cost_unit=a.cost_unit, token_w=a.token_w), stream,
+                     emb, a.run_dir, window=a.window,
                      ref_frac=a.ref_frac, pause_hook=a.pause_cmd)
         if a.resume:
             lr.restore()

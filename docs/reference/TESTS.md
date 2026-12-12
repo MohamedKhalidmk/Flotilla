@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-184 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+185 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -190,6 +190,7 @@ flotilla/rl: the training stream builder, the chain policy, the learner loop (dr
 | `test_chain_outcomes_are_logged_per_question_and_counted_per_window` | Checks the stage 2-4 chain log: each question's step-1 and step-2 routes and verdicts and its outcome (fixed, broke, wasted, both_wrong, missed, kept) in chains.jsonl, the per-window counts in metrics.jsonl, and the monitor's fixed and broke chart. | escalations that look fine on accuracy while breaking as many answers as they fix. |
 | `test_spend_ledger_charges_instance_uptime_plus_disk_and_is_what_the_budget_reads` | Checks the spend ledger: running time counted between close ticks, a stop (long gap) not charged, the disk charged for every day since creation, check's exit code at the limit, and a live Budget reporting the ledger's number rather than summed question seconds. | a budget that sums per-question seconds (overcounting batched questions, missing idle and boot time) or an auto-shutdown that disagrees with the learner. |
 | `test_cost_sensitivity_reports_flags_for_predicted_costs_and_labels` | Checks the cost sensitivity run on a fake env: every route x0.8/x1.2 and all together for predicted costs, each forced route's labels x0.8/x1.2, picks and escalations changed, accuracy and cost deltas, oracle coverage and cost, and the flag rule (5% picks, 1 point, 10% cost). | launching the live run on a starting policy whose picks flip with small errors in the cost labels. |
+| `test_token_cost_relabels_replay_and_live_runs_while_the_budget_still_charges_wall_seconds` | Checks the GPU-independent cost: a saved run's cost is tokens_out + W * tokens_in in the tokens unit (wall seconds in the seconds unit), the offline policy's cost heads learn tokens, a live API record's cost comes from its token counts while the budget and the spend ledger are charged its wall seconds, the window metrics carry wall seconds, tokens and H100-equivalent seconds, and the default lam is per token. | a reward whose lam silently changes with the GPU, or a budget or shutdown driven by tokens. |
 
 ## [tests/test_rl_router.py](../../tests/test_rl_router.py)
 

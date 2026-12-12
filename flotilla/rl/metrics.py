@@ -4,7 +4,9 @@ folder) and the same /metrics.json, so the page reads it from its own origin.
 
 Fields per row (the monitor reads these names): window, stage, accuracy, always_deep_accuracy, cost_s,
 pick_share{route}, explore_share, escalation_share, budget_spent_usd, budget_limit_usd, questions_done,
-last_decision; also always_deep_cost_s, gap_to_deep, reward, n_policy.
+last_decision; also always_deep_cost_s, gap_to_deep, reward, n_policy. cost_s and always_deep_cost_s are wall
+seconds; since 2026-12-12 also cost_tokens, h100_equiv_s, always_deep_cost_tokens, always_deep_h100_equiv_s,
+serial_cost_usd, cost_unit and lam (the reward is correct - lam * cost in cost_unit).
 
     python -m flotilla.rl.metrics --run-dir runs/rl-dry
 """
