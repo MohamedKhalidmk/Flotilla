@@ -9,6 +9,10 @@ gap (the instance was stopped) it adds only one tick interval. The learner ticks
     python -m flotilla.rl.spend tick  --ledger /data/rl/spend.json
     python -m flotilla.rl.spend show  --ledger /data/rl/spend.json
     python -m flotilla.rl.spend check --ledger /data/rl/spend.json --limit 167.45   # exit 3 at or over the limit
+    python -m flotilla.rl.spend seed  --ledger /data/rl/spend.json --prior-usd 7.40  # spend carried from an earlier instance
+
+prior_usd (2026-12-12): what earlier instances of the same run already spent (the L4 before the L40S), set once with
+seed on the new instance and added to spent_usd, so the one budget covers the whole run.
 """
 import argparse
 import json
@@ -67,7 +71,16 @@ class Ledger:
         return max(0.0, ((time.time() if now is None else now) - self.state["created"]) / 86400)
 
     def spent_usd(self, now: float | None = None) -> float:
-        return self.running_hours() * self.usd_per_hour + self.disk_days(now) * self.disk_usd_per_day
+        return (self.running_hours() * self.usd_per_hour + self.disk_days(now) * self.disk_usd_per_day
+                + float(self.state.get("prior_usd", 0.0)))
+
+    def seed(self, prior_usd: float) -> dict:
+        """Sets the spend carried from earlier instances (replaces any earlier seed) and saves."""
+        if self.path.exists():
+            self.state = json.loads(self.path.read_text())
+        self.state["prior_usd"] = float(prior_usd)
+        self._save()
+        return self.summary()
 
     def stale(self, now: float | None = None, max_age_s: float = 10 * 60) -> bool:
         """True when nothing has ticked for max_age_s while someone is reading it: the timer is not running."""
@@ -78,19 +91,26 @@ class Ledger:
         return {"spent_usd": round(self.spent_usd(now), 4), "running_hours": round(self.running_hours(), 4),
                 "instance_usd": round(self.running_hours() * self.usd_per_hour, 4),
                 "disk_days": round(self.disk_days(now), 3), "disk_usd": round(self.disk_days(now) * self.disk_usd_per_day, 4),
-                "usd_per_hour": self.usd_per_hour, "disk_usd_per_day": round(self.disk_usd_per_day, 4)}
+                "usd_per_hour": self.usd_per_hour, "disk_usd_per_day": round(self.disk_usd_per_day, 4),
+                "prior_usd": round(float(self.state.get("prior_usd", 0.0)), 4)}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["tick", "show", "check"])
+    ap.add_argument("cmd", choices=["tick", "show", "check", "seed"])
     ap.add_argument("--ledger", default="/data/rl/spend.json")
     ap.add_argument("--usd-per-hour", type=float, default=USD_PER_HOUR)
     ap.add_argument("--disk-gb", type=float, default=DISK_GB)
     ap.add_argument("--limit", type=float, help="check: exit 3 when the spend is at or over this")
+    ap.add_argument("--prior-usd", type=float, help="seed: spend carried from earlier instances of the run")
     a = ap.parse_args()
     led = Ledger(a.ledger, a.usd_per_hour, a.disk_gb)
-    s = led.tick() if a.cmd in ("tick", "check") else led.summary()
+    if a.cmd == "seed":
+        if a.prior_usd is None:
+            sys.exit("seed needs --prior-usd")
+        s = led.seed(a.prior_usd)
+    else:
+        s = led.tick() if a.cmd in ("tick", "check") else led.summary()
     print(json.dumps(s))
     if a.cmd == "check":
         if a.limit is None:

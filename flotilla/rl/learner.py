@@ -50,6 +50,12 @@ question starts: spent + (in flight + 1) x the running mean serial_cost_usd of a
 the limit, else no new question starts and the window ends when the ones in flight finish. A 503 (the API draining)
 stops new starts too; the drained question is retried in the next window, not counted as answered. A run waiting in
 vLLM's queue (several vote escalations at once on a small KV cache) just blocks its own task.
+
+Failures and restarts (2026-12-12, after the first L4 window died on one timed-out run): a timeout or API error is
+one failed run (failed_run: wrong, reward 0, its error and wall seconds logged; never observed by the heads), never a
+crash; the client timeout is 2 h (--timeout-s). --checkpoint-every N (25 live) checkpoints after every N finished
+answers inside a window; a restart with --resume continues that window, keeping the finished answers and running the
+rest again. --auto-decide rules answers the learner's own pauses unattended (auto_rules: only the budget stops).
 """
 import argparse
 import json
@@ -85,7 +91,7 @@ def outcome(step1_correct: bool, escalated: bool, final_correct: bool) -> str:
     return "fixed" if final_correct else "both_wrong"
 RUN_FIELDS = ["id", "route", "source", "task_type", "tokens_in", "tokens_out", "model_calls", "calls", "tool_calls",
               "hit_length", "wall_seconds", "correct", "verifier_verdict", "verifier_attempts", "cost_tokens",
-              "h100_equiv_s", "cost_tokens_estimated"]
+              "h100_equiv_s", "cost_tokens_estimated", "failed", "error", "reward"]
 COSTS = ("cost_s", "cost", "cost_tokens", "h100_equiv_s")   # wall seconds, the reward's cost, tokens, H100-equiv s
 
 
@@ -102,10 +108,20 @@ def _add(out: dict, rec: dict) -> None:
         out[k] = out.get(k, 0.0) + v
 
 
+def failed_run(err: Exception, wall_s: float) -> dict:
+    """A run that timed out or hit an API error (2026-12-12): wrong, with reward 0 (cost 0 in the reward's unit and
+    in tokens), its wall seconds kept for the $ logs. Logged with failed True and the error; never observed by the
+    heads (a fake cost of 0 would teach them the slowest runs are cheap)."""
+    return {"correct": False, "failed": True, "error": f"{type(err).__name__}: {err}"[:300], "answer": None,
+            "norm_answer": None, "cost_s": float(wall_s), "cost": 0.0, "cost_tokens": 0.0, "h100_equiv_s": 0.0,
+            "wall_seconds": float(wall_s), "reward": 0.0}
+
+
 class Learner:
     def __init__(self, policy: Policy, env, stream: list[dict], embed, run_dir: str, window: int = 100,
                  ref_frac: float = REF_FRAC, pause_hook=None, auto_decision: str | None = None, seed: int = 0,
-                 concurrency: int = 1, refit_every: int | None = None, question_rng: bool | None = None):
+                 concurrency: int = 1, refit_every: int | None = None, question_rng: bool | None = None,
+                 checkpoint_every: int = 0):
         """stream: question rows in order; embed: {id: vector} or a function rows -> (n, d); pause_hook: a shell
         command or a callable (None: no-op); auto_decision: answer decisions without waiting (dry run).
         concurrency: questions in flight at once (1: the serial learner). refit_every: observe and refit after every
@@ -113,7 +129,7 @@ class Learner:
         question_rng: each question draws from its own generator seeded (seed, window, index) (None: when
         concurrency > 1; 1 keeps the policy's shared generator, so it reproduces the serial learner exactly)."""
         self.policy, self.env, self.stream, self.embed = policy, env, stream, embed
-        self.concurrency, self.seed = max(1, int(concurrency)), seed
+        self.concurrency, self.seed, self.checkpoint_every = max(1, int(concurrency)), seed, int(checkpoint_every)
         self.refit_every = (self.concurrency if self.concurrency > 1 else 0) if refit_every is None else refit_every
         self.question_rng = self.concurrency > 1 if question_rng is None else question_rng
         self._plock, self._halt = threading.RLock(), None
@@ -133,7 +149,17 @@ class Learner:
         return np.asarray(self.embed[q["id"]])
 
     def _run(self, q: dict, route: str, log: list) -> dict:
-        rec = self.env.run(q, route)
+        t0 = time.time()
+        try:
+            rec = self.env.run(q, route)
+        except Draining:
+            raise
+        except Exception as e:          # a timeout or API error: one failed run, reward 0, never a crash
+            rec = failed_run(e, time.time() - t0)
+            try:
+                self.env.budget.charge(rec["cost_s"])
+            except Exception:
+                pass
         log.append({"id": q["id"], "route": route, "source": q.get("source"), "task_type": q.get("task_type"),
                     "final_answer": rec.get("answer"), "wall_seconds": rec.get("cost_s"),
                     "serial_cost_usd": round(float(rec.get("cost_s") or 0) / 3600 * self.env.budget.rate, 6),
@@ -149,7 +175,8 @@ class Learner:
         them at once (the concurrent window applies them in groups from the main thread)."""
         st, pol = self.state["stage"], self.policy
         x = self._x(q) if x is None else x
-        observe = pol.observe if obs is None else (lambda *a: obs.append(a))
+        _obs = pol.observe if obs is None else (lambda *a: obs.append(a))
+        observe = lambda x_, r_, rec_: None if rec_.get("failed") else _obs(x_, r_, rec_)
         allowed = [r for r in pol.routes if self.env.has(q["id"], r)] or pol.routes
         first_window = not any(h["stage"] == st for h in self.state["history"])
         thr = INIT_THRESHOLD if st == 2 and first_window else None
@@ -213,7 +240,8 @@ class Learner:
         try:
             if is_ref:
                 r = self._run(q, "deep", log)
-                obs.append((x, "deep", r))
+                if not r.get("failed"):
+                    obs.append((x, "deep", r))
                 return {"i": i, "kind": "ref", "rec": r, "log": log, "obs": obs}
             return {"i": i, "kind": "q", "out": self.answer(q, log, x=x, rng=rng, obs=obs), "log": log, "obs": obs}
         except Draining as e:
@@ -266,19 +294,25 @@ class Learner:
         (_may_start) fails or the API drains (503); questions in flight finish, unstarted ones stay queued and
         drained ones are retried in the next window, never counted as answered."""
         s = self.state
-        retry = s.get("retry", [])
-        new = self.stream[s["pos"]: s["pos"] + self.window - len(retry)]
-        qs = retry + new
-        if not qs:
-            return None
-        s["window"] += 1
+        part = s.get("partial")
         self._halt = None
-        n_ref = max(1, round(self.ref_frac * len(qs))) if self.ref_frac > 0 and s["stage"] == 1 else 0
-        ref_idx = set(self.rng.sample(range(len(qs)), min(n_ref, len(qs))))
+        if part:                # resumed inside a window: its finished answers are kept, the rest run again
+            qs, is_ref, n_retry = part["qs"], part["is_ref"], part["n_retry"]
+            results = {int(i): r for i, r in part["results"].items()}
+        else:
+            retry = s.get("retry", [])
+            new = self.stream[s["pos"]: s["pos"] + self.window - len(retry)]
+            qs, n_retry = retry + new, len(retry)
+            if not qs:
+                return None
+            s["window"] += 1
+            n_ref = max(1, round(self.ref_frac * len(qs))) if self.ref_frac > 0 and s["stage"] == 1 else 0
+            ref_idx = set(self.rng.sample(range(len(qs)), min(n_ref, len(qs))))
+            is_ref = [i in ref_idx and self.env.has(q["id"], "deep") for i, q in enumerate(qs)]
+            results = {}
         xs = self._embed_all(qs)
-        is_ref = [i in ref_idx and self.env.has(q["id"], "deep") for i, q in enumerate(qs)]
-        results, group, started = {}, [], 0
-        every = self.refit_every
+        todo = [i for i in range(len(qs)) if i not in results]     # always dispatched in index order
+        group, every, ce = [], self.refit_every, self.checkpoint_every
 
         def done(res):
             results[res["i"]] = res
@@ -287,28 +321,33 @@ class Learner:
             if every and len(group) >= every:
                 self._apply(group, refit=True)
                 group.clear()
+            if ce and len(results) % ce == 0 and len(results) < len(qs):
+                self._apply(group, refit=bool(every))
+                group.clear()
+                self._checkpoint_partial(qs, is_ref, n_retry, results)
 
         if self.concurrency == 1:
-            while started < len(qs) and self._may_start(0):
-                done(self._task(started, qs[started], xs[started], is_ref[started]))
-                started += 1
+            while todo and self._may_start(0):
+                i = todo.pop(0)
+                done(self._task(i, qs[i], xs[i], is_ref[i]))
         else:
             from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
             with ThreadPoolExecutor(self.concurrency) as pool:
                 futs = set()
                 while True:
-                    while started < len(qs) and len(futs) < self.concurrency and self._may_start(len(futs)):
-                        futs.add(pool.submit(self._task, started, qs[started], xs[started], is_ref[started]))
-                        started += 1
+                    while todo and len(futs) < self.concurrency and self._may_start(len(futs)):
+                        i = todo.pop(0)
+                        futs.add(pool.submit(self._task, i, qs[i], xs[i], is_ref[i]))
                     if not futs:
                         break
                     fin, futs = wait(futs, return_when=FIRST_COMPLETED)
                     for f in sorted(fin, key=lambda f: f.result()["i"]):
                         done(f.result())
         self._apply(group, refit=False)
+        s.pop("partial", None)
         drained = [i for i in results if results[i]["kind"] == "drained"]
-        s["retry"] = [qs[i] for i in sorted(drained + list(range(started, len(retry))))]
-        s["pos"] += max(0, started - len(retry))
+        s["retry"] = [qs[i] for i in sorted(drained + [i for i in todo if i < n_retry])]
+        s["pos"] += (len(qs) - n_retry) - sum(1 for i in todo if i >= n_retry)
         answered = [results[i] for i in sorted(results) if results[i]["kind"] != "drained"]
         if not answered:
             s["window"] -= 1
@@ -494,7 +533,12 @@ class Learner:
         self.checkpoint()
         (self.run_dir / "pending_decision.json").write_text(json.dumps({"reason": reason, "stage": s["stage"],
                                                                          "window": s["window"]}))
-        action = self.auto if self.auto else self.wait_for_decision()
+        if callable(self.auto):
+            action, rule = self.auto(reason, final, s["stage"])
+            self._log_decision({"window": s["window"], "kind": "auto_decision", "action": action, "rule": rule,
+                                "reason": reason, "stage": s["stage"]})
+        else:
+            action = self.auto if self.auto else self.wait_for_decision()
         (self.run_dir / "pending_decision.json").unlink(missing_ok=True)
         self.apply_decision(action, reason, final)
 
@@ -530,13 +574,28 @@ class Learner:
             f.write(json.dumps({**d, "time": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
 
     # -------------------------------------------------------------- checkpoints and the loop
-    def checkpoint(self) -> Path:
+    def _checkpoint_partial(self, qs: list, is_ref: list, n_retry: int, results: dict) -> Path:
+        """Mid-window checkpoint (every checkpoint_every finished answers): the policy with every finished run
+        applied, and the window's finished results (without their runs to observe, already applied). A restart
+        resumes inside this window: the finished answers are kept, the rest (those in flight included) run again."""
+        keep = {i: {k: v for k, v in r.items() if k != "obs"} for i, r in results.items()}
+        self.state["partial"] = {"qs": qs, "is_ref": is_ref, "n_retry": n_retry, "results": keep}
+        try:
+            return self.checkpoint(tag=f"-p{len(results):03d}")
+        finally:
+            self.state.pop("partial", None)
+
+    def checkpoint(self, tag: str = "") -> Path:
+        import os
         import joblib
-        blob = {"policy": self.policy, "state": self.state, "budget_seconds": self.env.budget.seconds,
-                "rng": self.rng.getstate()}
-        p = self.run_dir / "checkpoints" / f"w{self.state['window']:04d}.joblib"
-        joblib.dump(blob, p)
-        joblib.dump(blob, self.run_dir / "checkpoints" / "latest.joblib")
+        p = self.run_dir / "checkpoints" / f"w{self.state['window']:04d}{tag}.joblib"
+        with self._plock:
+            blob = {"policy": self.policy, "state": self.state, "budget_seconds": self.env.budget.seconds,
+                    "rng": self.rng.getstate()}
+            for dest in (p, self.run_dir / "checkpoints" / "latest.joblib"):   # written whole, then renamed
+                tmp = dest.with_suffix(".tmp")
+                joblib.dump(blob, tmp)
+                os.replace(tmp, dest)
         return p
 
     def restore(self, path: str | None = None) -> None:
@@ -549,7 +608,12 @@ class Learner:
     def run(self, max_windows: int | None = None) -> list[dict]:
         if (self.run_dir / "pending_decision.json").exists():       # restarted while paused (instance stopped)
             p = json.loads((self.run_dir / "pending_decision.json").read_text())
-            action = self.auto or self.wait_for_decision()
+            if callable(self.auto):
+                action, rule = self.auto(p["reason"], p["stage"] == STAGES[-1], p["stage"])
+                self._log_decision({"window": p.get("window"), "kind": "auto_decision", "action": action,
+                                    "rule": rule, "reason": p["reason"], "stage": p["stage"]})
+            else:
+                action = self.auto or self.wait_for_decision()
             (self.run_dir / "pending_decision.json").unlink(missing_ok=True)
             self.apply_decision(action, p["reason"], final=p["stage"] == STAGES[-1])
         n = 0
@@ -567,6 +631,22 @@ class Learner:
                   f"explore {m['explore_share']}%, ${m['budget_spent_usd']} | {self.state['last_decision']}",
                   flush=True)
         return self.state["history"]
+
+
+def auto_rules(reason: str, final: bool, stage: int) -> tuple[str, str]:
+    """--auto-decide rules (2026-12-12, the unattended live run): answers the learner's own pauses with its own
+    rules. The budget limit stops the run (the only stop). A stage that kept losing accuracy is left for the next
+    stage (stage 4, the last: repeated). The end of stage 4 repeats it, so learning goes on until the budget or the
+    stream ends. Anything else (a drain, nothing to run) repeats the stage. Returns (action, rule)."""
+    r = reason.lower()
+    if "budget" in r:
+        return "stop", "budget limit: the only stop"
+    if "accuracy fell" in r:
+        return (("next", "stage kept losing accuracy: stopped, on to the next stage") if stage < STAGES[-1]
+                else ("repeat", "stage 4 kept losing accuracy: no later stage, repeated"))
+    if "last stage" in r:
+        return "repeat", "stage 4 beat always-deep or levelled off: repeated until the budget or the stream ends"
+    return "repeat", "no rule applies (drain or nothing to run): the stage repeats"
 
 
 # ------------------------------------------------------------------ offline start
@@ -708,6 +788,11 @@ def main() -> None:
                            help="flotilla.rl.spend ledger the instance ticks: the budget is uptime x price + disk")
             p.add_argument("--disk-gb", type=float, default=150)
             p.add_argument("--resume", action="store_true")
+            p.add_argument("--timeout-s", type=float, default=7200, help="client timeout per route run (2 h)")
+            p.add_argument("--checkpoint-every", type=int, default=25,
+                           help="checkpoint every N finished answers inside a window; a restart resumes there")
+            p.add_argument("--auto-decide", choices=("rules",), default=None,
+                           help="answer the learner's pauses with auto_rules instead of waiting for decision.json")
     a = ap.parse_args()
     paths = {k: getattr(a, k.replace("-", "_")) for k in ("pool", "router-table", "forced500", "traces")}
     paths = {k.replace("-", "_"): v for k, v in paths.items() if v}
@@ -731,9 +816,11 @@ def main() -> None:
         from flotilla.rl.spend import Ledger
         budget = Budget(a.budget_usd, a.usd_per_gpu_hour, ledger=Ledger(a.spend_ledger, a.usd_per_gpu_hour, a.disk_gb))
         emb = Embedder()
-        lr = Learner(pol, LiveEnv(a.api, env["routes"], budget, cost_unit=a.cost_unit, token_w=a.token_w), stream,
+        lr = Learner(pol, LiveEnv(a.api, env["routes"], budget, timeout_s=a.timeout_s, cost_unit=a.cost_unit,
+                                  token_w=a.token_w), stream,
                      emb, a.run_dir, window=a.window, concurrency=a.concurrency, refit_every=a.refit_every,
-                     ref_frac=a.ref_frac, pause_hook=a.pause_cmd)
+                     ref_frac=a.ref_frac, pause_hook=a.pause_cmd, checkpoint_every=a.checkpoint_every,
+                     auto_decision=auto_rules if a.auto_decide == "rules" else None)
         if a.resume:
             lr.restore()
         lr.run()

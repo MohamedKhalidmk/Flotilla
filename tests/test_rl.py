@@ -278,6 +278,12 @@ def test_spend_ledger_charges_instance_uptime_plus_disk_and_is_what_the_budget_r
                                       "--limit", str(lim)], capture_output=True, text=True)
     assert run(1000).returncode == 0 and run(0).returncode == 3
     assert "spent_usd" in json.loads(run(1000).stdout)
+    before = Ledger(led2, 2.0).spent_usd()
+    seeded = subprocess.run([sys.executable, "-m", "flotilla.rl.spend", "seed", "--ledger", str(led2), "--prior-usd",
+                             "7.5"], capture_output=True, text=True)
+    assert seeded.returncode == 0 and json.loads(seeded.stdout)["prior_usd"] == 7.5
+    assert abs(Ledger(led2, 2.0).spent_usd() - before - 7.5) < 0.01     # carried spend counts toward the limit
+    assert run(before + 7.4).returncode == 3 and run(before + 8).returncode == 0
 
 
 def test_cost_sensitivity_reports_flags_for_predicted_costs_and_labels():
@@ -465,3 +471,129 @@ def test_budget_rule_stops_new_questions_mid_window_and_keeps_the_rest_queued(tm
         assert 0 < started < 20 and learn.state["pos"] == started and learn.state["done"]
         assert "budget limit reached" in learn.state["last_decision"]
         assert slow.budget.spent_usd <= 0.02 + 4 * 400 / 3600   # at most the questions in flight past the limit
+
+
+def _stand_in_api(slow=(), broken=(), sleep_s=2.0):
+    """A stand-in route API on a free local port: ids in slow answer after sleep_s (past the client timeout), ids in
+    broken answer 500, the rest answer "4" at once. Returns (server, url)."""
+    import http.server
+    import threading
+    import time as _t
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if body["id"] in broken:
+                self.send_response(500)
+                self.end_headers()
+                return
+            if body["id"] in slow:
+                _t.sleep(sleep_s)
+            out = json.dumps({"final_answer": "4", "wall_seconds": 5.0, "tokens_out": 100, "tokens_in": 50}).encode()
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(out)
+            except OSError:
+                pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def test_a_timeout_or_api_error_is_one_failed_run_with_reward_0_not_a_crash(tmp_path):
+    """Checks the live learner against a stand-in API where some questions time out and one answers 500: the window finishes, each such run is logged once as failed (wrong, reward 0, cost 0 in tokens, its error kept, wall seconds charged), the heads never observe it, and every other question is answered and observed as usual.
+    Guards against: one slow answer killing the whole live run and losing the window (the 2026-12-12 L4 crash)."""
+    from flotilla.rl.env import LiveEnv
+    env, X = _fake_env(20)
+    ids = env["ids"][:10]
+    srv, url = _stand_in_api(slow={ids[2], ids[7]}, broken={ids[4]})
+    try:
+        live = LiveEnv(url, ROUTES, Budget(1e9, 1.0), timeout_s=0.5, grade=lambda it, ans: ans == "4")
+        stream = [{"id": i, "question": "2+2", "task_type": "math", "ground_truth": "4"} for i in ids]
+        learn = lr.Learner(Policy(ROUTES), live, stream, X, str(tmp_path), window=10, ref_frac=0.2,
+                           auto_decision="next", concurrency=4)
+        m = learn.step_window()
+    finally:
+        srv.shutdown()
+    runs = [json.loads(l) for l in open(tmp_path / "runs.jsonl")]
+    failed = [r for r in runs if r.get("failed")]
+    assert sorted(r["id"] for r in failed) == sorted([ids[2], ids[4], ids[7]])
+    assert all(r["correct"] is False and r["reward"] == 0.0 and r["cost"] == 0.0 and r["cost_tokens"] == 0.0
+               for r in failed)
+    assert any("timed out" in r["error"].lower() for r in failed) and any("500" in r["error"] for r in failed)
+    assert all(r["wall_seconds"] >= 0.4 for r in failed if r["id"] != ids[4])
+    assert sum(len(d) for d in learn.policy.data.values()) == len(runs) - 3
+    assert m["questions_done"] == 10 and learn.state["questions_done"] == 10
+    assert all(r["correct"] for r in runs if not r.get("failed"))
+
+
+class _Crash(BaseException):
+    """The learner process dying mid-window (not an Exception: nothing in the learner catches it)."""
+
+
+class _CrashingEnv(_SlowEnv):
+    def __init__(self, env, budget, crash_at, **kw):
+        super().__init__(env, budget, **kw)
+        self.crash_at = crash_at
+
+    def run(self, q, route):
+        with self.lock:
+            if len(self.calls) + 1 >= self.crash_at:
+                raise _Crash()
+        return super().run(q, route)
+
+
+def test_mid_window_checkpoint_every_25_answers_and_resume_reruns_only_unfinished_questions(tmp_path):
+    """Checks --checkpoint-every: a window of 60 with up to 4 in flight checkpoints after every 25 finished answers; the process dies at the 56th run; a fresh learner restored from the latest checkpoint resumes inside the same window, keeps the 50 finished answers, runs only the other 10 (those in flight at the crash included) and finishes the window with all 60 answered once, then moves on.
+    Guards against: a crash or reboot losing up to a whole window of paid GPU time, or a resume answering questions twice."""
+    env, X = _fake_env(120)
+    stream = [{"id": i, "task_type": "math"} for i in env["ids"][:100]]
+    pol = lr.offline_policy(env, X, env["train_ids"], seed=1)
+    first = _CrashingEnv(env, Budget(1e9, 1.0), crash_at=56, sleep_s=0.005)
+    l1 = lr.Learner(pol, first, stream, X, str(tmp_path), window=60, ref_frac=0, auto_decision="next",
+                    concurrency=4, checkpoint_every=25)
+    with pytest.raises(_Crash):
+        l1.step_window()
+    assert (tmp_path / "checkpoints" / "w0001-p050.joblib").exists() and not (tmp_path / "runs.jsonl").exists()
+    second = _SlowEnv(env, Budget(1e9, 1.0), sleep_s=0.005)
+    l2 = lr.Learner(lr.offline_policy(env, X, env["train_ids"], seed=1), second, stream, X, str(tmp_path),
+                    window=60, ref_frac=0, auto_decision="next", concurrency=4, checkpoint_every=25)
+    l2.restore()
+    kept = set(l2.state["partial"]["results"])
+    assert len(kept) == 50 and l2.state["window"] == 1 and l2.state["pos"] == 0
+    m = l2.step_window()
+    rerun = {i for i, _ in second.calls}
+    assert len(second.calls) == 10 and rerun == {stream[i]["id"] for i in range(60) if i not in kept}
+    runs = [json.loads(l) for l in open(tmp_path / "runs.jsonl")]
+    assert sorted(r["id"] for r in runs) == sorted(q["id"] for q in stream[:60]) and m["window"] == 1
+    assert l2.state["pos"] == 60 and "partial" not in l2.state and l2.state["questions_done"] == 60
+    m2 = l2.step_window()
+    assert m2["window"] == 2 and l2.state["pos"] == 100
+
+
+def test_auto_rules_answer_the_learners_pauses_and_log_each_decision_with_its_reason(tmp_path):
+    """Checks --auto-decide rules for the unattended live run: the budget limit stops, a stage that kept losing accuracy moves to the next stage (stage 4 repeats), the end of stage 4 repeats it, anything else repeats; each is logged to decisions.jsonl with its rule and reason, and the pause hook is never called.
+    Guards against: an unattended run hanging on a decision nobody answers, or stopping on anything but the budget."""
+    assert lr.auto_rules("budget limit reached ($167.50 of $167.45)", True, 3)[0] == "stop"
+    assert lr.auto_rules("stage 2 stopped: accuracy fell 3 windows in a row", False, 2)[0] == "next"
+    assert lr.auto_rules("stage 4 stopped: accuracy fell 3 windows in a row", False, 4)[0] == "repeat"
+    assert lr.auto_rules("x beats always-deep; stage 4 is the last stage", True, 4)[0] == "repeat"
+    assert lr.auto_rules("API draining: 503", False, 1)[0] == "repeat"
+    env, X = _fake_env(40)
+    hook = []
+    learn = lr.Learner(Policy(ROUTES), ReplayEnv(env, Budget(1e9, 1.0)), [], X, str(tmp_path),
+                       pause_hook=lambda: hook.append(1), auto_decision=lr.auto_rules)
+    learn.state["stage"] = 2
+    learn.need_decision("stage 2 stopped: accuracy fell 3 windows in a row (80 > 79 > 78 > 77)")
+    assert learn.state["stage"] == 3 and not learn.state["done"]
+    learn.need_decision("budget limit reached ($168.00 of $167.45) in stage 3", final=True)
+    assert learn.state["done"] and not hook
+    d = [json.loads(l) for l in open(tmp_path / "decisions.jsonl")]
+    auto = [x for x in d if x["kind"] == "auto_decision"]
+    assert [x["action"] for x in auto] == ["next", "stop"] and all(x["rule"] and x["reason"] for x in auto)
