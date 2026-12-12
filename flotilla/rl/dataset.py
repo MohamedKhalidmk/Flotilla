@@ -226,9 +226,10 @@ def mix(by_type: dict[str, list[dict]], counts: dict[str, int] = TARGET_MIX, see
 
 
 # ------------------------------------------------------------------ benchmark targets (downloads: only on a yes)
-def benchmark_targets(pool: str | None = None, include_gpqa: bool = True) -> dict[str, list[str]]:
+def benchmark_targets(pool: str | None = None, include_gpqa: bool = True, include_lcb: bool = False) -> dict[str, list[str]]:
     """Every benchmark question text we report on, by set. GPQA-Diamond is gated: it needs the user's accepted
-    access on HF, and its text only lives in this dict."""
+    access on HF, and its text only lives in this dict. The LiveCodeBench test window (2024-08 to 2025-05) is off by
+    default: the code source, APPS (2021), predates it, and the LCB repo is 4.5 GB; include_lcb=True adds it."""
     from datasets import load_dataset
     t = {}
     t["gsm8k_platinum"] = [x["question"] for x in load_dataset("madrylab/gsm8k-platinum", "main", split="test")]
@@ -243,15 +244,20 @@ def benchmark_targets(pool: str | None = None, include_gpqa: bool = True) -> dic
     t["mmlu_pro_test"] = [x["question"] for x in load_dataset("TIGER-Lab/MMLU-Pro", split="test")]
     t["humaneval"] = [x["prompt"] for x in load_dataset("openai/openai_humaneval", split="test")]
     t["humaneval_plus"] = [x["prompt"] for x in load_dataset("evalplus/humanevalplus", split="test")]
-    from flotilla.data.leakage import LCB_WINDOW
-    lcb = load_dataset("livecodebench/code_generation_lite", split="test", version_tag="release_v5",
-                       trust_remote_code=True)
-    t["lcb_test_window"] = [x["question_content"] for x in lcb
-                            if LCB_WINDOW[0] <= str(x["contest_date"])[:10] <= LCB_WINDOW[1]]
+    if include_lcb:
+        t["lcb_test_window"] = _lcb_window()
     if pool:
         import pyarrow.parquet as pq
         t["pool_1450"] = [r["question"] for r in pq.read_table(pool).to_pylist()]
     return t
+
+
+def _lcb_window() -> list[str]:
+    from datasets import load_dataset
+    from flotilla.data.leakage import LCB_WINDOW
+    lcb = load_dataset("livecodebench/code_generation_lite", split="test", version_tag="release_v5",
+                       trust_remote_code=True)
+    return [x["question_content"] for x in lcb if LCB_WINDOW[0] <= str(x["contest_date"])[:10] <= LCB_WINDOW[1]]
 
 
 def candidates() -> dict[str, list[dict]]:
