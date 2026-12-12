@@ -393,6 +393,7 @@ async def run_forced(rows: list[dict], route: str, tests: dict | None, out: str,
       starts; questions already running finish and are written.
     - concurrency: questions at once (default 1; a question's own calls run as Flotilla runs them).
     Prints one line per question: route, id, correct, tokens_out, tool_calls, cost, provider. Returns this route's records."""
+    assert_fresh_code()
     cfg = forced_config(route)
     done = {r["id"] for r in load_records(out, route)}
     spent = sum(r.get("cost") or 0 for r in load_records(out, route))
@@ -616,6 +617,50 @@ async def run_pool(pool: list[dict], pilot_rows: list[dict], tests: dict | None,
     return {"stopped": False, "pilot_stats": stats, "spent": round(spent(out_dir, routes), 4)}
 
 
+# ------------------------------------------------------------------ stale code check (2026-12-11)
+def stale_modules() -> list[str]:
+    """Loaded flotilla modules (and this one) whose functions differ from their files on disk. Python imports a
+    module once: a git pull in a running Colab kernel changes the files but not the code that runs, and reloading
+    overlap_check alone leaves flotilla.core.* as it was. That is how the forced_rules rerun of 2026-12-11 ran the
+    rules step without its multiple-choice drop. A function replaced on purpose (a notebook patch from another module)
+    is not counted."""
+    import inspect
+    import sys
+    bad = []
+    for name, mod in list(sys.modules.items()):
+        if not (name == "flotilla" or name.startswith("flotilla.") or name == __name__):
+            continue
+        f = getattr(mod, "__file__", None)
+        if not f or not f.endswith(".py") or not Path(f).exists():
+            continue
+        try:
+            disk = compile(Path(f).read_text(), f, "exec")
+        except SyntaxError:
+            bad.append(name)
+            continue
+        want = {c.co_name: c.co_code for c in disk.co_consts if hasattr(c, "co_code")}
+        for fn_name, code in want.items():
+            if fn_name.startswith("<") or fn_name.startswith("__"):   # <lambda>, __annotate__ (Python 3.14)
+                continue
+            have = getattr(mod, fn_name, None)
+            if have is None:
+                bad.append(f"{name}.{fn_name} (missing)")
+                continue
+            have = inspect.unwrap(have) if callable(have) else have   # decorators (contextmanager, no_grad) wrap it
+            if (inspect.isfunction(have) and have.__module__ == name and have.__code__.co_name == fn_name
+                    and have.__code__.co_code != code):
+                bad.append(f"{name}.{fn_name}")
+    return bad
+
+
+def assert_fresh_code() -> None:
+    """Stops before any API call when stale_modules() finds code that differs from disk."""
+    bad = stale_modules()
+    if bad:
+        raise RuntimeError("the code running is not the code on disk (pulled after import?); restart the runtime and "
+                           "import again. Stale: " + ", ".join(bad[:10]))
+
+
 # ------------------------------------------------------------------ fixed runner (from the Colab notebook, 2026-12-08)
 # Fix 1: "ERROR None" is not a failed call: when self_check's check step returns no program, Flotilla writes that text
 #        and carries on (the GPU pilot did the same). Only real errors count as failures.
@@ -665,6 +710,7 @@ async def run_forced_fixed(rows: list[dict], route: str, tests: dict | None, out
     """run_forced with fixes 1 and 2, one question at a time (concurrency is accepted and ignored): resumable, a
     question that fails every try goes to <out>_failed.jsonl, 5 in a row stop the run, max_cost caps this route's
     total in out (earlier runs included). Returns this route's records."""
+    assert_fresh_code()
     cfg = forced_config(route)
     done = {r["id"] for r in load_records(out, route)}
     spent_now = sum(r.get("cost") or 0 for r in load_records(out, route))
@@ -715,10 +761,12 @@ async def rerun_ids(route: str, ids, out_dir: str, tests: dict | None, max_cost:
     2. removes those ids' records from the file (written to a temp file, then swapped in);
     3. reruns just those ids, graded as they are written; max_cost caps the rerun's own cost (not the file's);
     4. prints accuracy on the rerun ids before and after, and how many failed.
+    Refuses to start (nothing backed up or removed) if the loaded flotilla code differs from disk (assert_fresh_code).
     rows: the pool rows; read from the private HF pool (pool_1450.parquet) when omitted. Every id must be a pool row.
     Returns {"backup", "ids", "before", "after", "failed", "cost"}."""
     import shutil
     import time
+    assert_fresh_code()
     ids = list(dict.fromkeys(ids))
     if rows is None:
         from huggingface_hub import hf_hub_download

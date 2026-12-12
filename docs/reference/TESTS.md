@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-155 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+157 tests in 19 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -152,6 +152,8 @@ scripts/colab/overlap_check.py: run-03's prompts, retry loop and the overlap pas
 | `test_run_pool_runs_the_pilot_first_for_every_route_and_caps_the_total` | Checks the order (pilot questions for all routes, then the rest) and that max_cost caps the total over all routes. | spending on the remaining pool before the pilot comparison, or a cap applied per route only. |
 | `test_run_forced_fixed_skips_failed_questions_and_ignores_error_none` | Checks the fixed runner: ERROR None is not a failure, a question failing all 4 tries goes to the _failed file, and 5 failures in a row stop the run. | self_check's empty check step counted as a failed call, or one bad question killing the whole run. |
 | `test_rerun_ids_backs_up_removes_reruns_and_reports` | Checks rerun_ids: a timestamped backup, only the given ids of that route removed and rerun, before/after accuracy printed, max_cost capping the rerun only. | losing the old answers, rerunning or deleting the wrong records, or a cap counted against the file's earlier spend. |
+| `test_forced_rules_mc_question_reaches_constraint_check_without_constrained_response` | Checks a science_mc question through the real forced_rules route (fake model listing constrained_response): constraint_check runs with no rule, the model sees no constrained_response, the drop is logged and stamped. | a rules path that skips the multiple-choice drop, as in the 2026-12-11 rerun (mmlupro-10662 checked "I" three times). |
+| `test_runner_refuses_stale_code` | Checks that stale_modules finds a loaded flotilla module whose file changed after import, that the runner and rerun_ids then stop before writing or backing up anything, and that a notebook patch does not count. | a git pull in a running Colab kernel leaving the old rules step in memory while the run looks up to date. |
 
 ## [tests/test_references.py](../../tests/test_references.py)
 

@@ -394,3 +394,43 @@ def test_rerun_ids_backs_up_removes_reruns_and_reports(monkeypatch, tmp_path, ca
     assert "before 0/2 (0.0%), after 2/2 (100.0%)" in capsys.readouterr().out
     res = asyncio.run(oc.rerun_ids("forced_rules", ["mmlupro-1"], str(tmp_path), None, 0.0, rows=rows))
     assert res["rerun"] == 0 and res["not_rerun"] == 1
+
+
+def test_forced_rules_mc_question_reaches_constraint_check_without_constrained_response(monkeypatch):
+    """Checks a science_mc question through the real forced_rules route (fake model listing constrained_response): constraint_check runs with no rule, the model sees no constrained_response, the drop is logged and stamped.
+    Guards against: a rules path that skips the multiple-choice drop, as in the 2026-12-11 rerun (mmlupro-10662 checked "I" three times)."""
+    cr = '```json\n{"rules": [{"instruction_id": "detectable_format:constrained_response", "kwargs": {}}]}\n```'
+    seen = _patch_client(monkeypatch, [("", [("constraint_check", "C")]), (cr, []), ('{"final_answer": "C"}', [])])
+    rec = asyncio.run(oc.answer_forced_fixed(ROW, "forced_rules"))
+    (rules,) = rec["trace"]["ifeval_rules"].values()
+    assert rules["rules"] == [] and rules["mc_drop"] == "mc-drop-v1"
+    assert rules["dropped"][0]["why"] == "question lists answer options (multiple choice)"
+    assert rec["trace"]["tools"][0]["detail"] == "0/0 rules met"
+    tool_turn = seen[-1]["messages"][-1]
+    assert tool_turn["role"] == "tool" and "constrained_response" not in tool_turn["content"]
+    assert rec["final_answer"] == "C"
+
+
+def test_runner_refuses_stale_code(monkeypatch, tmp_path):
+    """Checks that stale_modules finds a loaded flotilla module whose file changed after import, that the runner and rerun_ids then stop before writing or backing up anything, and that a notebook patch does not count.
+    Guards against: a git pull in a running Colab kernel leaving the old rules step in memory while the run looks up to date."""
+    import importlib.util
+    import pytest
+    import sys as _sys
+    src = tmp_path / "fake_stale.py"
+    src.write_text("def f():\n    return 1\n")
+    spec = importlib.util.spec_from_file_location("flotilla.fake_stale", src)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setitem(_sys.modules, "flotilla.fake_stale", mod)
+    monkeypatch.setattr(oc.system.tools, "run_public_tests", lambda *a, **k: None)   # a notebook-style patch
+    assert oc.stale_modules() == []
+    src.write_text("def f():\n    return 2\n")
+    assert oc.stale_modules() == ["flotilla.fake_stale.f"]
+    out = tmp_path / "forced_api_forced_rules.jsonl"
+    out.write_text(json.dumps({"id": "mmlupro-1", "route": "forced_rules", "cost": 0.1, "correct": False}) + "\n")
+    with pytest.raises(RuntimeError, match="restart the runtime"):
+        asyncio.run(oc.run_forced_fixed([_row(2)], "forced_rules", None, str(out)))
+    with pytest.raises(RuntimeError, match="restart the runtime"):
+        asyncio.run(oc.rerun_ids("forced_rules", ["mmlupro-1"], str(tmp_path), None, 1.0, rows=[_row(1)]))
+    assert not (tmp_path / "backups").exists() and len(out.read_text().splitlines()) == 1

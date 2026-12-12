@@ -19,6 +19,7 @@ JSON_FUNCS = ("validate_json_format",)
 # options as that rule (MMLU-Pro via the API, 2026-12-11: 226 of 237 science_mc questions), and the answer step then
 # skipped its reasoning to obey it (accuracy 89% -> 73%). Dropped there; kept on instruction questions.
 MC_DROPPED = ("detectable_format:constrained_response",)
+MC_DROP = "mc-drop-v1"   # stamped on every rules list as "mc_drop", so a record shows whether this filter ran
 _OPTION_LINE = re.compile(r"^\s*\(?([A-Z])[.)]\s", re.M)
 
 
@@ -111,8 +112,11 @@ def listed_options(question: str) -> int:
 
 
 def drop_mc_rules(res: dict, question: str, task_type: str | None) -> dict:
-    """Moves constrained_response to "dropped" when the question already lists answer options and is not an
-    instruction question (task_type "instruction" keeps every rule: RLVR-IFeval questions may quote options)."""
+    """The one filter on every rules list constraint_check uses (list_rules applies it to fresh and cached lists):
+    moves constrained_response to "dropped" when the question already lists answer options and is not an
+    instruction question (task_type "instruction" keeps every rule: RLVR-IFeval questions may quote options), and
+    stamps "mc_drop"."""
+    res = {**res, "mc_drop": MC_DROP}
     if task_type == "instruction" or not listed_options(question):
         return res
     keep = [r for r in res.get("rules", []) if r["instruction_id"] not in MC_DROPPED]
@@ -130,8 +134,11 @@ async def list_rules(name: str, srv: dict, question: str, cfg, trace) -> dict:
     from flotilla.core import system
     from flotilla.core.trace import Sample
     import time
-    if question in trace.ifeval_rules:
-        return trace.ifeval_rules[question]
+    task_type = trace.router.get("task_type") if isinstance(trace.router, dict) else None
+    if question in trace.ifeval_rules:   # cached for this question: filtered again, so no unfiltered entry is reused
+        res = drop_mc_rules(trace.ifeval_rules[question], question, task_type)
+        trace.ifeval_rules[question] = res
+        return res
     srv = {**srv, "request": {**srv.get("request", {}), "extra_body": {
         **srv.get("request", {}).get("extra_body", {}), "chat_template_kwargs": {"enable_thinking": False}}},
         "max_tokens": 1024}
@@ -146,7 +153,6 @@ async def list_rules(name: str, srv: dict, question: str, cfg, trace) -> dict:
         err = f"{type(e).__name__}: {e}"[:300]
     trace.add_samples(f"{name}:rules", srv.get("quant", "?"), [Sample(text=out or f"ERROR {err}", final_answer=None,
                       confidence=None, tokens_in=ti, tokens_out=to, latency_s=round(time.time() - t0, 3))])
-    task_type = (trace.router or {}).get("task_type") if isinstance(trace.router, dict) else None
     res = drop_mc_rules({**parse_rules(out), "error": err, "reply": out[-500:]}, question, task_type)
     trace.ifeval_rules[question] = res
     return res
