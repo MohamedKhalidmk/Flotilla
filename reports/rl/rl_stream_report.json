@@ -1,0 +1,395 @@
+{
+ "targets": {
+  "gsm8k_platinum": 1209,
+  "gsm8k_test": 1319,
+  "math500": 500,
+  "aime_2024": 30,
+  "aime_2025": 30,
+  "aime_1983_2024": 933,
+  "gpqa_diamond": 198,
+  "ifeval": 541,
+  "mmlu_pro_test": 12032,
+  "humaneval": 164,
+  "humaneval_plus": 164,
+  "pool_1450": 1450
+ },
+ "near_jaccard": 0.8,
+ "sources": {
+  "deepscaler": {
+   "candidates": 40309,
+   "kept": 37220,
+   "dropped": {
+    "aime_1983_2024": 1191,
+    "math500": 13,
+    "pool_1450": 350,
+    "mmlu_pro_test": 78
+   },
+   "self_duplicates": 1457,
+   "examples": [
+    {
+     "id": "dsr-7253",
+     "set": "aime_1983_2024",
+     "index": 782,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6734",
+     "set": "aime_1983_2024",
+     "index": 284,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6931",
+     "set": "aime_1983_2024",
+     "index": 470,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-40195",
+     "set": "aime_1983_2024",
+     "index": 108,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6842",
+     "set": "aime_1983_2024",
+     "index": 386,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-36021",
+     "set": "aime_1983_2024",
+     "index": 791,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6712",
+     "set": "aime_1983_2024",
+     "index": 262,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6990",
+     "set": "aime_1983_2024",
+     "index": 527,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6976",
+     "set": "math500",
+     "index": 412,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-7326",
+     "set": "aime_1983_2024",
+     "index": 855,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-38107",
+     "set": "aime_1983_2024",
+     "index": 69,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-39880",
+     "set": "aime_1983_2024",
+     "index": 388,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-39601",
+     "set": "pool_1450",
+     "index": 957,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6486",
+     "set": "aime_1983_2024",
+     "index": 68,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6620",
+     "set": "aime_1983_2024",
+     "index": 174,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-23980",
+     "set": "pool_1450",
+     "index": 720,
+     "kind": "near",
+     "jaccard": 0.8828125
+    },
+    {
+     "id": "dsr-6551",
+     "set": "aime_1983_2024",
+     "index": 114,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6447",
+     "set": "aime_1983_2024",
+     "index": 30,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-6442",
+     "set": "aime_1983_2024",
+     "index": 26,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "dsr-35047",
+     "set": "aime_1983_2024",
+     "index": 129,
+     "kind": "exact",
+     "jaccard": 1.0
+    }
+   ]
+  },
+  "apps": {
+   "candidates": 1736,
+   "kept": 1731,
+   "dropped": {},
+   "self_duplicates": 5,
+   "examples": []
+  },
+  "arc_challenge": {
+   "candidates": 1119,
+   "kept": 1118,
+   "dropped": {},
+   "self_duplicates": 1,
+   "examples": []
+  },
+  "sciq": {
+   "candidates": 11679,
+   "kept": 11679,
+   "dropped": {},
+   "self_duplicates": 0,
+   "examples": []
+  },
+  "rlvr_ifeval": {
+   "candidates": 14973,
+   "kept": 9218,
+   "dropped": {
+    "pool_1450": 905
+   },
+   "self_duplicates": 4850,
+   "examples": [
+    {
+     "id": "rlvrif-train-13923",
+     "set": "pool_1450",
+     "index": 1288,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "rlvrif-train-9127",
+     "set": "pool_1450",
+     "index": 1325,
+     "kind": "near",
+     "jaccard": 0.8671875
+    },
+    {
+     "id": "rlvrif-train-13972",
+     "set": "pool_1450",
+     "index": 1395,
+     "kind": "near",
+     "jaccard": 0.8984375
+    },
+    {
+     "id": "rlvrif-train-10465",
+     "set": "pool_1450",
+     "index": 1321,
+     "kind": "near",
+     "jaccard": 0.84375
+    },
+    {
+     "id": "rlvrif-train-2449",
+     "set": "pool_1450",
+     "index": 1380,
+     "kind": "near",
+     "jaccard": 0.8828125
+    },
+    {
+     "id": "rlvrif-train-3484",
+     "set": "pool_1450",
+     "index": 1263,
+     "kind": "near",
+     "jaccard": 0.9921875
+    },
+    {
+     "id": "rlvrif-train-2885",
+     "set": "pool_1450",
+     "index": 1247,
+     "kind": "near",
+     "jaccard": 0.9609375
+    },
+    {
+     "id": "rlvrif-train-3161",
+     "set": "pool_1450",
+     "index": 1245,
+     "kind": "near",
+     "jaccard": 0.953125
+    },
+    {
+     "id": "rlvrif-train-741",
+     "set": "pool_1450",
+     "index": 1263,
+     "kind": "near",
+     "jaccard": 0.96875
+    },
+    {
+     "id": "rlvrif-train-2498",
+     "set": "pool_1450",
+     "index": 1326,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "rlvrif-train-13436",
+     "set": "pool_1450",
+     "index": 1306,
+     "kind": "near",
+     "jaccard": 0.8515625
+    },
+    {
+     "id": "rlvrif-train-3346",
+     "set": "pool_1450",
+     "index": 1297,
+     "kind": "near",
+     "jaccard": 0.8984375
+    },
+    {
+     "id": "rlvrif-train-11613",
+     "set": "pool_1450",
+     "index": 1416,
+     "kind": "near",
+     "jaccard": 0.90625
+    },
+    {
+     "id": "rlvrif-train-9333",
+     "set": "pool_1450",
+     "index": 1411,
+     "kind": "near",
+     "jaccard": 0.9921875
+    },
+    {
+     "id": "rlvrif-train-4179",
+     "set": "pool_1450",
+     "index": 1226,
+     "kind": "near",
+     "jaccard": 0.8515625
+    },
+    {
+     "id": "rlvrif-train-11928",
+     "set": "pool_1450",
+     "index": 1252,
+     "kind": "exact",
+     "jaccard": 1.0
+    },
+    {
+     "id": "rlvrif-train-9835",
+     "set": "pool_1450",
+     "index": 1285,
+     "kind": "near",
+     "jaccard": 0.875
+    },
+    {
+     "id": "rlvrif-train-3675",
+     "set": "pool_1450",
+     "index": 1228,
+     "kind": "near",
+     "jaccard": 0.8828125
+    },
+    {
+     "id": "rlvrif-train-13928",
+     "set": "pool_1450",
+     "index": 1228,
+     "kind": "near",
+     "jaccard": 0.9140625
+    },
+    {
+     "id": "rlvrif-train-2907",
+     "set": "pool_1450",
+     "index": 1366,
+     "kind": "near",
+     "jaccard": 0.8359375
+    }
+   ]
+  }
+ },
+ "stream": {
+  "rows": 5000,
+  "by_source": {
+   "sciq": 1147,
+   "deepscaler": 1250,
+   "rlvr_ifeval": 1250,
+   "apps": 1250,
+   "arc_challenge": 103
+  },
+  "by_type": {
+   "science_mc": 1250,
+   "math": 1250,
+   "instruction": 1250,
+   "code": 1250
+  }
+ },
+ "grader_checks": {
+  "math_gold_self": {
+   "ok": 1250,
+   "of": 1250
+  },
+  "mc_gold": {
+   "ok": 1250,
+   "of": 1250
+  },
+  "instruction_gt_parses": {
+   "ok": 1250,
+   "of": 1250
+  },
+  "code_solution_passes": {
+   "ok": 54,
+   "of": 60
+  }
+ },
+ "grader_failures": [],
+ "dropped_unreadable_gold": 0,
+ "stream_final": {
+  "rows": 5000,
+  "by_source": {
+   "sciq": 1147,
+   "deepscaler": 1250,
+   "rlvr_ifeval": 1250,
+   "apps": 1250,
+   "arc_challenge": 103
+  },
+  "by_type": {
+   "science_mc": 1250,
+   "math": 1250,
+   "instruction": 1250,
+   "code": 1250
+  }
+ }
+}
