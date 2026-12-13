@@ -697,3 +697,37 @@ def test_invalid_runs_leave_every_window_stat_and_the_reference_and_old_ones_are
     met = [json.loads(l) for l in open(rd / "metrics.jsonl")]
     assert [x["accuracy"] for x in met] == [x["accuracy"] for x in st["state"]["history"]]
     assert lr.invalidate(str(rd), "KeyError: 'tests'") == {"invalidated": 0}
+
+
+_STALL = """
+import sys, time
+sys.path[:0] = [{root!r}, {tests!r}]
+import test_rl as T
+from flotilla.rl import learner as lr
+from flotilla.rl.env import Budget
+env, X = T._fake_env(40)
+stream = [{{"id": i, "task_type": "math"}} for i in env["ids"][:12]]
+pol = lr.offline_policy(env, X, env["train_ids"], seed=1)
+if {hang}:
+    pol.fit = lambda: time.sleep(30)      # the main thread stuck mid-window
+l = lr.Learner(pol, T._SlowEnv(env, Budget(1e9, 1.0), sleep_s=0.01), stream, X, {rd!r}, window=12, ref_frac=0,
+               auto_decision="next", concurrency=4, stall_s=1.5)
+l.run(max_windows=1)
+time.sleep(3)                              # after the run: serving the monitor is not a stall
+print("finished")
+"""
+
+
+@pytest.mark.parametrize("hang", [True, False])
+def test_the_stall_watchdog_dumps_every_threads_stack_and_exits_1_when_the_learner_stops_making_progress(tmp_path, hang):
+    """Checks --stall-s: with the main thread stuck (a refit that never returns), the learner prints every thread's stack and exits 1 within seconds, so systemd restarts it from its checkpoint; a learner that keeps finishing questions, then idles after its run, is never killed.
+    Guards against: the learner hanging for 16 hours with the GPU idle and nothing in the logs (2026-12-13)."""
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    code = _STALL.format(root=str(root), tests=str(root / "tests"), rd=str(tmp_path), hang=hang)
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    if hang:
+        assert p.returncode == 1 and "Timeout" in p.stderr and "most recent call first" in p.stderr
+        assert "finished" not in p.stdout
+    else:
+        assert p.returncode == 0 and "finished" in p.stdout, p.stderr[-2000:]

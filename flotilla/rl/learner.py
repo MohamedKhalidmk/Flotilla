@@ -124,7 +124,7 @@ class Learner:
     def __init__(self, policy: Policy, env, stream: list[dict], embed, run_dir: str, window: int = 100,
                  ref_frac: float = REF_FRAC, pause_hook=None, auto_decision: str | None = None, seed: int = 0,
                  concurrency: int = 1, refit_every: int | None = None, question_rng: bool | None = None,
-                 checkpoint_every: int = 0):
+                 checkpoint_every: int = 0, stall_s: float = 0):
         """stream: question rows in order; embed: {id: vector} or a function rows -> (n, d); pause_hook: a shell
         command or a callable (None: no-op); auto_decision: answer decisions without waiting (dry run).
         concurrency: questions in flight at once (1: the serial learner). refit_every: observe and refit after every
@@ -133,6 +133,7 @@ class Learner:
         concurrency > 1; 1 keeps the policy's shared generator, so it reproduces the serial learner exactly)."""
         self.policy, self.env, self.stream, self.embed = policy, env, stream, embed
         self.concurrency, self.seed, self.checkpoint_every = max(1, int(concurrency)), seed, int(checkpoint_every)
+        self.stall_s = float(stall_s)
         self.refit_every = (self.concurrency if self.concurrency > 1 else 0) if refit_every is None else refit_every
         self.question_rng = self.concurrency > 1 if question_rng is None else question_rng
         self._plock, self._halt = threading.RLock(), None
@@ -144,6 +145,15 @@ class Learner:
         self.state = {"pos": 0, "window": 0, "stage": 1, "stage_windows": [], "history": [], "done": False,
                       "ref": [], "paired": [], "questions_done": 0,
                       "last_decision": "started from the offline policy"}
+
+    def _alive(self) -> None:
+        """Progress (a question started or finished, a window began): re-arms the stall watchdog. With stall_s > 0,
+        no progress for stall_s seconds makes faulthandler (a C thread: it fires even when the main thread is stuck
+        inside C code holding the GIL, as on 2026-12-13 06:28) dump every thread's stack to stderr and exit 1, so
+        systemd restarts the learner from its last checkpoint. Keep stall_s above the client timeout."""
+        if self.stall_s > 0:
+            import faulthandler
+            faulthandler.dump_traceback_later(self.stall_s, exit=True)
 
     # -------------------------------------------------------------- one question
     def _x(self, q: dict) -> np.ndarray:
@@ -317,11 +327,13 @@ class Learner:
             ref_idx = set(self.rng.sample(range(len(qs)), min(n_ref, len(qs))))
             is_ref = [i in ref_idx and self.env.has(q["id"], "deep") for i, q in enumerate(qs)]
             results = {}
+        self._alive()
         xs = self._embed_all(qs)
         todo = [i for i in range(len(qs)) if i not in results]     # always dispatched in index order
         group, every, ce = [], self.refit_every, self.checkpoint_every
 
         def done(res):
+            self._alive()
             results[res["i"]] = res
             self._finished(res)
             group.append(res)
@@ -345,6 +357,7 @@ class Learner:
                     while todo and len(futs) < self.concurrency and self._may_start(len(futs)):
                         i = todo.pop(0)
                         futs.add(pool.submit(self._task, i, qs[i], xs[i], is_ref[i]))
+                        self._alive()
                     if not futs:
                         break
                     fin, futs = wait(futs, return_when=FIRST_COMPLETED)
@@ -568,6 +581,9 @@ class Learner:
         self._log_decision({"window": s["window"], "kind": "decision", "action": action, "stage": s["stage"]})
 
     def wait_for_decision(self, poll_s: float = 30) -> str:
+        if self.stall_s > 0:        # waiting for a person is not a stall
+            import faulthandler
+            faulthandler.cancel_dump_traceback_later()
         if self.pause_hook:
             if callable(self.pause_hook):
                 self.pause_hook()
@@ -641,6 +657,9 @@ class Learner:
                   f"{m['h100_equiv_s']} H100-equiv s, escalation {m['escalation_share']}%, "
                   f"explore {m['explore_share']}%, ${m['budget_spent_usd']} | {self.state['last_decision']}",
                   flush=True)
+        if self.stall_s > 0:        # finished or stopped: serving the monitor afterwards is not a stall
+            import faulthandler
+            faulthandler.cancel_dump_traceback_later()
         return self.state["history"]
 
 
@@ -905,6 +924,9 @@ def main() -> None:
             p.add_argument("--timeout-s", type=float, default=7200, help="client timeout per route run (2 h)")
             p.add_argument("--checkpoint-every", type=int, default=25,
                            help="checkpoint every N finished answers inside a window; a restart resumes there")
+            p.add_argument("--stall-s", type=float, default=10800,
+                           help="no question started or finished for this long: dump every thread's stack and exit 1 "
+                                "(systemd restarts from the checkpoint); 0: off; keep above --timeout-s")
             p.add_argument("--auto-decide", choices=("rules",), default=None,
                            help="answer the learner's pauses with auto_rules instead of waiting for decision.json")
     iv = sub.add_parser("invalidate", help="mark failed runs invalid after the fact (learner stopped)")
@@ -941,6 +963,7 @@ def main() -> None:
                                                                   if r.get("tests")}), stream,
                      emb, a.run_dir, window=a.window, concurrency=a.concurrency, refit_every=a.refit_every,
                      ref_frac=a.ref_frac, pause_hook=a.pause_cmd, checkpoint_every=a.checkpoint_every,
+                     stall_s=a.stall_s,
                      auto_decision=auto_rules if a.auto_decide == "rules" else None)
         if a.resume:
             lr.restore()

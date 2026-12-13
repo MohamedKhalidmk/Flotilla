@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-193 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+194 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -199,6 +199,7 @@ flotilla/rl: the training stream builder, the chain policy, the learner loop (dr
 | `test_auto_rules_answer_the_learners_pauses_and_log_each_decision_with_its_reason` | Checks --auto-decide rules for the unattended live run: the budget limit stops, a stage that kept losing accuracy moves to the next stage (stage 4 repeats), the end of stage 4 repeats it, anything else repeats; each is logged to decisions.jsonl with its rule and reason, and the pause hook is never called. | an unattended run hanging on a decision nobody answers, or stopping on anything but the budget. |
 | `test_code_rows_keep_their_tests_in_the_stream_file_and_a_row_without_them_is_graded_by_id_or_public_tests` | Checks the stream file keeps every column any row has (code rows keep tests and difficulty after a math row), and a code row without tests is graded by the stream's tests for its id, then its public tests, else fails as one failed run. | every code run of the live stream failing with KeyError: 'tests', so code is never learned. |
 | `test_invalid_runs_leave_every_window_stat_and_the_reference_and_old_ones_are_invalidated_after_the_fact` | Checks a grading error (GradeError: a code row with no tests) is logged invalid and left out of the window's accuracy, costs, picks and the always-deep reference; and invalidate, run on two stage-1 windows where code runs failed with a bare KeyError: 'tests', marks them invalid in runs.jsonl, drops them from the reference and recomputes each window's accuracy, reward, costs and reference from what is left (checked against runs.jsonl), leaving the heads' data unchanged. | ungradable runs counting as wrong answers in the stage gate and the reported numbers. |
+| `test_the_stall_watchdog_dumps_every_threads_stack_and_exits_1_when_the_learner_stops_making_progress` | Checks --stall-s: with the main thread stuck (a refit that never returns), the learner prints every thread's stack and exits 1 within seconds, so systemd restarts it from its checkpoint; a learner that keeps finishing questions, then idles after its run, is never killed. | the learner hanging for 16 hours with the GPU idle and nothing in the logs (2026-12-13). |
 
 ## [tests/test_rl_router.py](../../tests/test_rl_router.py)
 
