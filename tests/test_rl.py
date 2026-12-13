@@ -616,3 +616,84 @@ def test_code_rows_keep_their_tests_in_the_stream_file_and_a_row_without_them_is
     assert live.code_tests({"id": "c3", "public_tests": "[3]"}) == "[3]"
     with pytest.raises(KeyError):
         live.code_tests({"id": "c4"})
+
+
+class _OldGradeEnv:
+    """A LiveEnv stand-in as before GradeError: code rows fail with a bare KeyError: 'tests' (failed, not invalid);
+    the rest are right when their number is even. Wall seconds differ per question, as on the instance."""
+    def __init__(self, budget):
+        from flotilla.rl.env import LiveEnv
+        self.budget, self.live = budget, LiveEnv("http://unused", ROUTES, budget, grade=lambda it, a: a == "4")
+
+    def has(self, qid, route):
+        return True
+
+    def run(self, q, route):
+        n = int(q["id"].split("-")[1])
+        if q["task_type"] == "code":
+            self.budget.charge(10.0 + n)
+            raise KeyError("tests")
+        return self.live.record(q, {"final_answer": "4" if n % 2 == 0 else "5", "wall_seconds": 10.0 + n,
+                                    "tokens_out": 100 + n, "tokens_in": 50}, 10.0 + n)
+
+
+def test_invalid_runs_leave_every_window_stat_and_the_reference_and_old_ones_are_invalidated_after_the_fact(tmp_path):
+    """Checks a grading error (GradeError: a code row with no tests) is logged invalid and left out of the window's accuracy, costs, picks and the always-deep reference; and invalidate, run on two stage-1 windows where code runs failed with a bare KeyError: 'tests', marks them invalid in runs.jsonl, drops them from the reference and recomputes each window's accuracy, reward, costs and reference from what is left (checked against runs.jsonl), leaving the heads' data unchanged.
+    Guards against: ungradable runs counting as wrong answers in the stage gate and the reported numbers."""
+    from flotilla.rl.env import LiveEnv
+    env, X = _fake_env(80)
+    ids = env["ids"][:40]
+    stream = [{"id": f"{i}", "question": "2+2", "task_type": "code" if k % 4 == 1 else "math", "ground_truth": "4"}
+              for k, i in enumerate(ids)]
+    Xs = {f"{i}": X[i] for i in ids}
+    srv, url = _stand_in_api()
+    try:
+        live = LiveEnv(url, ROUTES, Budget(1e9, 1.0), grade=lambda it, ans: ans == "4")
+        new = lr.Learner(Policy(ROUTES), live, stream[:20], Xs, str(tmp_path / "new"), window=20, ref_frac=0.25,
+                         auto_decision="next", concurrency=4)
+        m = new.step_window()
+    finally:
+        srv.shutdown()
+    runs = [json.loads(l) for l in open(tmp_path / "new" / "runs.jsonl")]
+    bad = [r for r in runs if r.get("invalid")]
+    assert len(bad) == 5 and all(r["task_type"] == "code" and r["error"].startswith("GradeError") for r in bad)
+    assert m["invalid"] == 5 and m["accuracy"] == 100.0 and m["n_policy"] + len(new.state["ref"]) == 15
+    assert all(e["correct"] for e in new.state["ref"])
+
+    rows = [{**r, "id": f"q-{k}"} for k, r in enumerate(stream)]
+    Xq = {f"q-{k}": X[i] for k, i in enumerate(ids)}
+    old = lr.Learner(Policy(ROUTES), _OldGradeEnv(Budget(1e9, 1.0)), rows, Xq, str(tmp_path / "old"), window=20,
+                     ref_frac=0.25, auto_decision="next", concurrency=4)
+    old.step_window()
+    old.step_window()
+    rd = tmp_path / "old"
+    before = [json.loads(l) for l in open(rd / "runs.jsonl")]
+    assert sum(1 for r in before if r.get("failed")) == 10 and not any(r.get("invalid") for r in before)
+    n_obs = sum(len(d) for d in old.policy.data.values())
+    import joblib
+    blob = joblib.load(rd / "checkpoints" / "latest.joblib")      # as on the instance: reference entries had no id
+    blob["state"]["ref"] = [{k: v for k, v in e.items() if k != "id"} for e in blob["state"]["ref"]]
+    joblib.dump(blob, rd / "checkpoints" / "latest.joblib")
+    s = lr.invalidate(str(rd), "KeyError: 'tests'")
+    assert s["invalidated"] == 10 and s["failed_reference_left"] == 0 and s["reference"] + s["policy"] == 10
+    st = joblib.load(rd / "checkpoints" / "latest.joblib")
+    assert sum(len(d) for d in st["policy"].data.values()) == n_obs
+    after = [json.loads(l) for l in open(rd / "runs.jsonl")]
+    assert sum(1 for r in after if r.get("invalid")) == 10
+    ref = st["state"]["ref"]
+    assert all(e["cost_tokens"] > 0 for e in ref)
+    for m in st["state"]["history"]:
+        w = m["window"]
+        ok = [r for r in after if r["window"] == w and not r.get("invalid")]
+        rw = [e for e in ref if e["window"] == w]
+        n_pol = len(ok) - len(rw)
+        assert m["n_policy"] == n_pol
+        assert m["accuracy"] == pytest.approx(100 * (sum(r["correct"] for r in ok) - sum(e["correct"] for e in rw))
+                                              / n_pol, abs=0.01)
+        assert m["cost_s"] == pytest.approx((sum(r["wall_seconds"] for r in ok) - sum(e["cost_s"] for e in rw))
+                                            / n_pol, abs=0.01)
+        ra = [e for e in ref if e["window"] <= w]
+        assert m["always_deep_accuracy"] == pytest.approx(100 * sum(e["correct"] for e in ra) / len(ra), abs=0.01)
+    met = [json.loads(l) for l in open(rd / "metrics.jsonl")]
+    assert [x["accuracy"] for x in met] == [x["accuracy"] for x in st["state"]["history"]]
+    assert lr.invalidate(str(rd), "KeyError: 'tests'") == {"invalidated": 0}

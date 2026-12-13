@@ -1,6 +1,6 @@
 # Tests (Flotilla)
 
-192 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
+193 tests in 21 files, in plain words. Generated from each test's docstring by `scripts/make_tests_doc.py`; to change a line, edit the docstring and rerun the script. `tests/test_tests_doc.py` fails if a test is missing here or a line is out of date. The Gaps section at the end is written by hand.
 
 ## [tests/test_error_stages.py](../../tests/test_error_stages.py)
 
@@ -198,6 +198,7 @@ flotilla/rl: the training stream builder, the chain policy, the learner loop (dr
 | `test_mid_window_checkpoint_every_25_answers_and_resume_reruns_only_unfinished_questions` | Checks --checkpoint-every: a window of 60 with up to 4 in flight checkpoints after every 25 finished answers; the process dies at the 56th run; a fresh learner restored from the latest checkpoint resumes inside the same window, keeps the 50 finished answers, runs only the other 10 (those in flight at the crash included) and finishes the window with all 60 answered once, then moves on. | a crash or reboot losing up to a whole window of paid GPU time, or a resume answering questions twice. |
 | `test_auto_rules_answer_the_learners_pauses_and_log_each_decision_with_its_reason` | Checks --auto-decide rules for the unattended live run: the budget limit stops, a stage that kept losing accuracy moves to the next stage (stage 4 repeats), the end of stage 4 repeats it, anything else repeats; each is logged to decisions.jsonl with its rule and reason, and the pause hook is never called. | an unattended run hanging on a decision nobody answers, or stopping on anything but the budget. |
 | `test_code_rows_keep_their_tests_in_the_stream_file_and_a_row_without_them_is_graded_by_id_or_public_tests` | Checks the stream file keeps every column any row has (code rows keep tests and difficulty after a math row), and a code row without tests is graded by the stream's tests for its id, then its public tests, else fails as one failed run. | every code run of the live stream failing with KeyError: 'tests', so code is never learned. |
+| `test_invalid_runs_leave_every_window_stat_and_the_reference_and_old_ones_are_invalidated_after_the_fact` | Checks a grading error (GradeError: a code row with no tests) is logged invalid and left out of the window's accuracy, costs, picks and the always-deep reference; and invalidate, run on two stage-1 windows where code runs failed with a bare KeyError: 'tests', marks them invalid in runs.jsonl, drops them from the reference and recomputes each window's accuracy, reward, costs and reference from what is left (checked against runs.jsonl), leaving the heads' data unchanged. | ungradable runs counting as wrong answers in the stage gate and the reported numbers. |
 
 ## [tests/test_rl_router.py](../../tests/test_rl_router.py)
 

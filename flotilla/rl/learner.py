@@ -91,7 +91,7 @@ def outcome(step1_correct: bool, escalated: bool, final_correct: bool) -> str:
     return "fixed" if final_correct else "both_wrong"
 RUN_FIELDS = ["id", "route", "source", "task_type", "tokens_in", "tokens_out", "model_calls", "calls", "tool_calls",
               "hit_length", "wall_seconds", "correct", "verifier_verdict", "verifier_attempts", "cost_tokens",
-              "h100_equiv_s", "cost_tokens_estimated", "failed", "error", "reward"]
+              "h100_equiv_s", "cost_tokens_estimated", "failed", "invalid", "error", "reward"]
 COSTS = ("cost_s", "cost", "cost_tokens", "h100_equiv_s")   # wall seconds, the reward's cost, tokens, H100-equiv s
 
 
@@ -111,8 +111,11 @@ def _add(out: dict, rec: dict) -> None:
 def failed_run(err: Exception, wall_s: float) -> dict:
     """A run that timed out or hit an API error (2026-12-12): wrong, with reward 0 (cost 0 in the reward's unit and
     in tokens), its wall seconds kept for the $ logs. Logged with failed True and the error; never observed by the
-    heads (a fake cost of 0 would teach them the slowest runs are cheap)."""
-    return {"correct": False, "failed": True, "error": f"{type(err).__name__}: {err}"[:300], "answer": None,
+    heads (a fake cost of 0 would teach them the slowest runs are cheap). A grading error (GradeError: the route
+    answered, we could not grade it) is also invalid: left out of the window's stats and the always-deep reference."""
+    from flotilla.rl.env import GradeError
+    return {"correct": False, "failed": True, "invalid": isinstance(err, GradeError),
+            "error": f"{type(err).__name__}: {err}"[:300], "answer": None,
             "norm_answer": None, "cost_s": float(wall_s), "cost": 0.0, "cost_tokens": 0.0, "h100_equiv_s": 0.0,
             "wall_seconds": float(wall_s), "reward": 0.0}
 
@@ -190,6 +193,8 @@ class Learner:
         out = {"id": q["id"], "stage": st, "step1": a, "step1_correct": bool(ra["correct"]), "step2": "stop",
                "step2_correct": None, "final": a, "explored": explored, "correct": ra["correct"],
                **run_costs(ra), "pass": q.get("pass", 1)}
+        if ra.get("invalid"):
+            out["invalid"] = True
         if a == "deep":
             out["deep_correct"] = bool(ra["correct"])
             out.update({f"deep_{k}": v for k, v in run_costs(ra).items()})
@@ -211,6 +216,7 @@ class Learner:
         rb = self._run(q, b, log)
         observe(x, b, rb)
         out.update(step2=b, step2_correct=bool(rb["correct"]), final=b, correct=rb["correct"])
+        out["invalid"] = out.get("invalid", False) or bool(rb.get("invalid"))
         _add(out, rb)
         if st == 4 and "vote" not in (a, b) and "vote" in allowed:
             oc = overlap_check()
@@ -220,6 +226,7 @@ class Learner:
                 rv = self._run(q, "vote", log)
                 observe(x, "vote", rv)
                 out.update(step3="vote", step3_correct=bool(rv["correct"]), final="vote", correct=rv["correct"])
+                out["invalid"] = out.get("invalid", False) or bool(rv.get("invalid"))
                 _add(out, rv)
         return out
 
@@ -353,11 +360,14 @@ class Learner:
             s["window"] -= 1
             self.need_decision(self._halt or "nothing to run", final=bool(self._halt and "budget" in self._halt))
             return {"window": s["window"], "empty": True}
-        log, outs = [], []
+        log, outs, n_invalid = [], [], 0
         for res in [results[i] for i in sorted(results)]:
             log += res["log"]
+            if (res.get("rec") or res.get("out") or {}).get("invalid"):
+                n_invalid += 1          # graded by nobody: in runs.jsonl (invalid True), in no stat
+                continue
             if res["kind"] == "ref":
-                s["ref"].append({"window": s["window"], "correct": bool(res["rec"]["correct"]),
+                s["ref"].append({"window": s["window"], "id": qs[res["i"]]["id"], "correct": bool(res["rec"]["correct"]),
                                  **run_costs(res["rec"])})
             elif res["kind"] == "q":
                 outs.append(res["out"])
@@ -387,6 +397,7 @@ class Learner:
             for r in log:
                 f.write(json.dumps(r, default=str) + "\n")
         m = self.metrics(outs)
+        m["invalid"] = n_invalid
         s["history"].append(m)
         s["stage_windows"].append(m)
         if self._halt:          # budget or drain stopped the window early: pause for a decision after logging it
@@ -633,6 +644,109 @@ class Learner:
         return self.state["history"]
 
 
+def invalidate(run_dir: str, error_prefix: str, policy_check: bool = True) -> dict:
+    """Marks the failed runs whose error starts with error_prefix invalid after the fact (2026-12-13: the 37 code runs
+    of windows 1 and 2 that failed with KeyError: 'tests', before GradeError existed), with the learner stopped:
+    runs.jsonl lines get invalid True; in the latest checkpoint the failed reference runs leave state["ref"] and every
+    finished window's stats are recomputed without them (stage 1: one run per question, so a window's policy runs are
+    its runs minus its reference runs); metrics.jsonl gets the recomputed windows; the stage's running best is reset
+    from them; the heads are refit (failed runs were never observed, so their data is unchanged). Originals are kept as
+    *.before-invalidate. Idempotent: runs already invalid are skipped. Returns a summary."""
+    import os
+    import shutil
+    import joblib
+    rd = Path(run_dir)
+    runs = [json.loads(l) for l in open(rd / "runs.jsonl") if l.strip()]
+    hit = [r for r in runs if r.get("failed") and str(r.get("error", "")).startswith(error_prefix)
+           and not r.get("invalid")]
+    if not hit:
+        return {"invalidated": 0}
+    ck = rd / "checkpoints" / "latest.joblib"
+    for f in (rd / "runs.jsonl", rd / "metrics.jsonl", ck):
+        b = f.with_name(f.name + ".before-invalidate")
+        if not b.exists():
+            shutil.copy2(f, b)
+    blob = joblib.load(ck)
+    st, pol = blob["state"], blob["policy"]
+    if any(h["stage"] >= 2 for h in st["history"] if h["window"] in {r["window"] for r in hit}):
+        raise ValueError("invalidate recomputes stage-1 windows only")
+    # failed reference runs: failed_run's signature (wrong, 0 cost, 0 tokens) at the same window and wall seconds,
+    # each paired with one failed deep run (reference runs are deep); entries since 2026-12-13 carry their id
+    pool = sorted(hit, key=lambda r: r["route"] != "deep")
+    keep_ref, ref_hit, used = [], [], set()
+    for e in st["ref"]:
+        m = None
+        if not e["correct"] and e["cost_tokens"] == 0 and e["cost"] == 0:
+            m = next((k for k, r in enumerate(pool) if k not in used and r["window"] == e["window"]
+                      and (r["id"] == e["id"] if "id" in e else r["wall_seconds"] == e["cost_s"])), None)
+        if m is None:
+            keep_ref.append(e)
+        else:
+            used.add(m)
+            ref_hit.append(e)
+    st["ref"] = keep_ref
+    pol_hit = [r for k, r in enumerate(pool) if k not in used]
+    for r in hit:
+        r["invalid"] = True
+    rate = float(blob.get("rate") or (hit[0]["serial_cost_usd"] / hit[0]["wall_seconds"] * 3600
+                                      if hit[0]["wall_seconds"] else 1.861))
+    out_m, n_rm = [], {}
+    for m in st["history"]:
+        w = m["window"]
+        k = [r for r in pol_hit if r["window"] == w]
+        n_old, n_new = m["n_policy"], m["n_policy"] - len(k)
+        n_rm[w] = {"policy": len(k), "reference": sum(1 for e in ref_hit if e["window"] == w)}
+        if k or n_rm[w]["reference"]:
+            # invalid runs were wrong with reward 0, cost 0 and tokens 0: only wall seconds and picks change
+            m["accuracy"] = round(m["accuracy"] * n_old / n_new, 2)
+            m["reward"] = round(m["reward"] * n_old / n_new, 4)
+            for f in ("cost_tokens", "h100_equiv_s"):
+                m[f] = round(m[f] * n_old / n_new, 2)
+            m["cost_s"] = m["wall_seconds"] = round((m["cost_s"] * n_old - sum(r["wall_seconds"] for r in k)) / n_new, 2)
+            m["serial_cost_usd"] = round(m["cost_s"] / 3600 * rate, 6)
+            m["serial_cost_usd_window"] = round(m["cost_s"] * n_new / 3600 * rate, 4)
+            for r in m["pick_share"]:
+                c = m["pick_share"][r] * n_old / 100 - sum(1 for x in k if x["route"] == r)
+                m["pick_share"][r] = round(100 * c / n_new, 1)
+            m["explore_share"] = round(min(100.0, m["explore_share"] * n_old / n_new), 1)   # upper bound: not logged
+            m["n_policy"], m["invalid"] = n_new, len(k) + n_rm[w]["reference"]
+        ref_w = [e for e in st["ref"] if e["window"] <= w]
+        if ref_w and m.get("always_deep_kind") == "reference slice":
+            m["always_deep_accuracy"] = round(100 * float(np.mean([e["correct"] for e in ref_w])), 2)
+            m["always_deep_cost_s"] = round(float(np.mean([e["cost_s"] for e in ref_w])), 2)
+            m["always_deep_cost_tokens"] = round(float(np.mean([e["cost_tokens"] for e in ref_w])), 1)
+            m["always_deep_h100_equiv_s"] = round(float(np.mean([e["h100_equiv_s"] for e in ref_w])), 2)
+            m["always_deep_serial_cost_usd"] = round(m["always_deep_cost_s"] / 3600 * rate, 6)
+            m["gap_to_deep"] = round(m["accuracy"] - m["always_deep_accuracy"], 2)
+        out_m.append(m)
+    sw = {m["window"] for m in st["stage_windows"]}
+    st["stage_windows"] = [m for m in st["history"] if m["window"] in sw]
+    w = st["stage_windows"]
+    if len(w) >= MIN_WINDOWS:
+        st["stage_best"] = float(np.mean([m["accuracy"] for m in w[-RUNNING:]]))
+        st["since_best"] = 0
+    pol.fit()
+    blob["policy"], blob["state"] = pol, st
+    tmp = ck.with_suffix(".tmp")
+    joblib.dump(blob, tmp)
+    os.replace(tmp, ck)
+    with open(rd / "runs.jsonl.tmp", "w") as f:
+        for r in runs:
+            f.write(json.dumps(r, default=str) + "\n")
+    os.replace(rd / "runs.jsonl.tmp", rd / "runs.jsonl")
+    old = [json.loads(l) for l in open(rd / "metrics.jsonl") if l.strip()]
+    by_w = {m["window"]: m for m in out_m}
+    with open(rd / "metrics.jsonl.tmp", "w") as f:
+        for m in old:
+            f.write(json.dumps({**m, **{k: v for k, v in by_w.get(m["window"], {}).items()
+                                       if k != "last_decision"}}) + "\n")
+    os.replace(rd / "metrics.jsonl.tmp", rd / "metrics.jsonl")
+    left = sum(1 for e in st["ref"] if not e["correct"] and e["cost_tokens"] == 0 and e["cost"] == 0)
+    return {"invalidated": len(hit), "reference": len(ref_hit), "policy": len(pol_hit),
+            "failed_reference_left": left,
+            "by_window": n_rm, "observed_runs": {r: len(pol.data[r]) for r in pol.routes}}
+
+
 def auto_rules(reason: str, final: bool, stage: int) -> tuple[str, str]:
     """--auto-decide rules (2026-12-12, the unattended live run): answers the learner's own pauses with its own
     rules. The budget limit stops the run (the only stop). A stage that kept losing accuracy is left for the next
@@ -793,7 +907,13 @@ def main() -> None:
                            help="checkpoint every N finished answers inside a window; a restart resumes there")
             p.add_argument("--auto-decide", choices=("rules",), default=None,
                            help="answer the learner's pauses with auto_rules instead of waiting for decision.json")
+    iv = sub.add_parser("invalidate", help="mark failed runs invalid after the fact (learner stopped)")
+    iv.add_argument("--run-dir", required=True)
+    iv.add_argument("--error", required=True, help="error prefix, e.g. \"KeyError: 'tests'\"")
     a = ap.parse_args()
+    if a.cmd == "invalidate":
+        print(json.dumps(invalidate(a.run_dir, a.error), indent=1))
+        return
     paths = {k: getattr(a, k.replace("-", "_")) for k in ("pool", "router-table", "forced500", "traces")}
     paths = {k.replace("-", "_"): v for k, v in paths.items() if v}
     if a.serve:

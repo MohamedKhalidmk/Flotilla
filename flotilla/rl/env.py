@@ -117,6 +117,11 @@ class Draining(RuntimeError):
     """The API answered 503: the instance is draining (stopping). The question was not answered."""
 
 
+class GradeError(RuntimeError):
+    """The route answered but our side could not grade it (a bad or missing grader input, such as a code row without
+    tests): the run says nothing about the route, so the learner logs it invalid and leaves it out of every stat."""
+
+
 class ReplayEnv:
     """The saved runs as a live environment. env: overlap_check.chain_env's dict. Each run's cost is relabelled in the
     cost unit (tokens: tokens_out + token_w * tokens_in from the saved run's token counts); run() charges the budget
@@ -178,7 +183,10 @@ class LiveEnv:
             raise
         cost = float(rec.get("wall_seconds") or (time.time() - t0))
         self.budget.charge(cost)
-        return self.record(q, rec, cost, oc)
+        try:
+            return self.record(q, rec, cost, oc)
+        except Exception as e:
+            raise GradeError(f"{type(e).__name__}: {e}") from e
 
     def code_tests(self, q: dict) -> str:
         """A code row's tests (JSON): its own, else tests_by_id's, else its public_tests."""
