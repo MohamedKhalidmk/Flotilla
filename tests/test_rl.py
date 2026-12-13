@@ -694,6 +694,10 @@ def test_invalid_runs_leave_every_window_stat_and_the_reference_and_old_ones_are
                                             / n_pol, abs=0.01)
         ra = [e for e in ref if e["window"] <= w]
         assert m["always_deep_accuracy"] == pytest.approx(100 * sum(e["correct"] for e in ra) / len(ra), abs=0.01)
+    sw = st["state"]["stage_windows"]
+    assert (st["state"]["stage_best"], st["state"]["since_best"]) == lr.replay_stage_best(sw)
+    assert lr.replay_stage_best([{"accuracy": a} for a in (88.89, 79.71, 80.0, 72.0)]) == (
+        pytest.approx((88.89 + 79.71) / 2), 2)
     met = [json.loads(l) for l in open(rd / "metrics.jsonl")]
     assert [x["accuracy"] for x in met] == [x["accuracy"] for x in st["state"]["history"]]
     assert lr.invalidate(str(rd), "KeyError: 'tests'") == {"invalidated": 0}

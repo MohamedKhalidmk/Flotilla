@@ -663,13 +663,26 @@ class Learner:
         return self.state["history"]
 
 
+def replay_stage_best(windows: list[dict]) -> tuple[float, int]:
+    """(stage_best, since_best) as decide() leaves them after these windows of one stage: from MIN_WINDOWS on, the
+    running accuracy (last RUNNING windows) sets a new best when it beats the old by LEVEL, else since_best counts."""
+    best, since = -1.0, 0
+    for k in range(MIN_WINDOWS, len(windows) + 1):
+        acc = float(np.mean([m["accuracy"] for m in windows[:k][-RUNNING:]]))
+        if acc > best + LEVEL:
+            best, since = acc, 0
+        else:
+            since += 1
+    return best, since
+
+
 def invalidate(run_dir: str, error_prefix: str, policy_check: bool = True) -> dict:
     """Marks the failed runs whose error starts with error_prefix invalid after the fact (2026-12-13: the 37 code runs
     of windows 1 and 2 that failed with KeyError: 'tests', before GradeError existed), with the learner stopped:
     runs.jsonl lines get invalid True; in the latest checkpoint the failed reference runs leave state["ref"] and every
     finished window's stats are recomputed without them (stage 1: one run per question, so a window's policy runs are
-    its runs minus its reference runs); metrics.jsonl gets the recomputed windows; the stage's running best is reset
-    from them; the heads are refit (failed runs were never observed, so their data is unchanged). Originals are kept as
+    its runs minus its reference runs); metrics.jsonl gets the recomputed windows; the stage's running best and windows
+    since it are replayed from them (replay_stage_best); the heads are refit (failed runs were never observed, so their data is unchanged). Originals are kept as
     *.before-invalidate. Idempotent: runs already invalid are skipped. Returns a summary."""
     import os
     import shutil
@@ -740,10 +753,7 @@ def invalidate(run_dir: str, error_prefix: str, policy_check: bool = True) -> di
         out_m.append(m)
     sw = {m["window"] for m in st["stage_windows"]}
     st["stage_windows"] = [m for m in st["history"] if m["window"] in sw]
-    w = st["stage_windows"]
-    if len(w) >= MIN_WINDOWS:
-        st["stage_best"] = float(np.mean([m["accuracy"] for m in w[-RUNNING:]]))
-        st["since_best"] = 0
+    st["stage_best"], st["since_best"] = replay_stage_best(st["stage_windows"])
     pol.fit()
     blob["policy"], blob["state"] = pol, st
     tmp = ck.with_suffix(".tmp")
