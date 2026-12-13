@@ -212,6 +212,14 @@ def dedupe(cands: list[dict], index: Index, near: float = NEAR) -> tuple[list[di
     return kept, rep
 
 
+def to_table(rows: list[dict]):
+    """rows as a pyarrow table with every key any row has (from_pylist alone takes the first row's keys, which drops
+    the code rows' tests and difficulty when the stream starts with another type)."""
+    import pyarrow as pa
+    keys = list(dict.fromkeys(k for r in rows for k in r))
+    return pa.Table.from_pylist([{k: r.get(k) for k in keys} for r in rows])
+
+
 def mix(by_type: dict[str, list[dict]], counts: dict[str, int] = TARGET_MIX, seed: int = SEED) -> list[dict]:
     """counts[t] rows of each type (fewer if a type has fewer), then shuffled across types: the stream order."""
     rng = random.Random(seed)
@@ -366,7 +374,7 @@ def main() -> None:
     import pyarrow.parquet as pq
     if a.cmd == "build":
         rows, rep = build(candidates(), benchmark_targets(a.pool, token=os.environ.get("HF_TOKEN")))
-        pq.write_table(pa.Table.from_pylist(rows), a.out, compression="zstd")
+        pq.write_table(to_table(rows), a.out, compression="zstd")
     else:
         t = benchmark_targets(include_gpqa=False)
         rep = pool_overlap(pq.read_table(a.pool).to_pylist(), {k: t[k] for k in ("mmlu_pro_test", "ifeval")})

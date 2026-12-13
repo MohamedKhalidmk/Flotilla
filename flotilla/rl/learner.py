@@ -817,7 +817,8 @@ def main() -> None:
         budget = Budget(a.budget_usd, a.usd_per_gpu_hour, ledger=Ledger(a.spend_ledger, a.usd_per_gpu_hour, a.disk_gb))
         emb = Embedder()
         lr = Learner(pol, LiveEnv(a.api, env["routes"], budget, timeout_s=a.timeout_s, cost_unit=a.cost_unit,
-                                  token_w=a.token_w), stream,
+                                  token_w=a.token_w, tests_by_id={r["id"]: r["tests"] for r in stream
+                                                                  if r.get("tests")}), stream,
                      emb, a.run_dir, window=a.window, concurrency=a.concurrency, refit_every=a.refit_every,
                      ref_frac=a.ref_frac, pause_hook=a.pause_cmd, checkpoint_every=a.checkpoint_every,
                      auto_decision=auto_rules if a.auto_decide == "rules" else None)

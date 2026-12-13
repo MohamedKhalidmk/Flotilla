@@ -151,11 +151,13 @@ class LiveEnv:
     seconds (cost_s; with a ledger the budget reads the ledger); the policy and the reward see cost, the record's
     tokens_out + token_w * tokens_in in the tokens unit (a record without token counts falls back to its wall seconds
     mapped to tokens by the run-03 fit, cost_tokens_estimated True) or the wall seconds in the seconds unit. Code rows
-    carry their tests in row["tests"] (JSON)."""
+    carry their tests in row["tests"] (JSON); a row without them (a question restored from a checkpoint, or a stream
+    written before the builder kept every column) takes them from tests_by_id, then from its public_tests."""
 
     def __init__(self, api: str, routes: list[str], budget: Budget, timeout_s: float = 3600, grade=None,
-                 cost_unit: str = "tokens", token_w: float = TOKEN_W):
+                 cost_unit: str = "tokens", token_w: float = TOKEN_W, tests_by_id: dict | None = None):
         self.api, self.routes, self.budget, self.timeout_s = api.rstrip("/"), routes, budget, timeout_s
+        self.tests_by_id = tests_by_id or {}
         self.grade, self.cost_unit, self.token_w = grade, cost_unit, token_w
 
     def has(self, qid: str, route: str) -> bool:
@@ -178,12 +180,19 @@ class LiveEnv:
         self.budget.charge(cost)
         return self.record(q, rec, cost, oc)
 
+    def code_tests(self, q: dict) -> str:
+        """A code row's tests (JSON): its own, else tests_by_id's, else its public_tests."""
+        t = q.get("tests") or self.tests_by_id.get(q["id"]) or q.get("public_tests")
+        if not t:
+            raise KeyError(f"{q['id']}: no tests")
+        return t
+
     def record(self, q: dict, rec: dict, cost: float, oc=None) -> dict:
         """The learner's record of one API record: graded, with its costs (cost_s = wall seconds)."""
         from flotilla.routers import label_loop
         oc = oc or overlap_check()
         it = oc.item({**q, "ground_truth": q.get("ground_truth")},
-                     {q["id"]: json.loads(q["tests"])} if q["task_type"] == "code" else None)
+                     {q["id"]: json.loads(self.code_tests(q))} if q["task_type"] == "code" else None)
         if isinstance(it.get("ground_truth"), str) and it["ground_truth"]:
             it["ground_truth"] = json.loads(it["ground_truth"])
         correct = (self.grade or label_loop.grade)(it, rec.get("final_answer"))

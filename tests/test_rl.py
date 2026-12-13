@@ -597,3 +597,22 @@ def test_auto_rules_answer_the_learners_pauses_and_log_each_decision_with_its_re
     d = [json.loads(l) for l in open(tmp_path / "decisions.jsonl")]
     auto = [x for x in d if x["kind"] == "auto_decision"]
     assert [x["action"] for x in auto] == ["next", "stop"] and all(x["rule"] and x["reason"] for x in auto)
+
+
+def test_code_rows_keep_their_tests_in_the_stream_file_and_a_row_without_them_is_graded_by_id_or_public_tests(tmp_path):
+    """Checks the stream file keeps every column any row has (code rows keep tests and difficulty after a math row), and a code row without tests is graded by the stream's tests for its id, then its public tests, else fails as one failed run.
+    Guards against: every code run of the live stream failing with KeyError: 'tests', so code is never learned."""
+    import pyarrow.parquet as pq
+    from flotilla.rl.env import LiveEnv
+    rows = [{"id": "m1", "task_type": "math", "question": "1+1"},
+            {"id": "c1", "task_type": "code", "question": "echo", "tests": '[{"input": "1", "output": "1"}]',
+             "public_tests": '[{"input": "1", "output": "1"}]', "difficulty": "intro"}]
+    pq.write_table(ds.to_table(rows), tmp_path / "s.parquet")
+    back = pq.read_table(tmp_path / "s.parquet").to_pylist()
+    assert back[1]["tests"] == rows[1]["tests"] and back[1]["difficulty"] == "intro" and back[0]["tests"] is None
+    live = LiveEnv("http://unused", ["deep"], Budget(1e9, 1.0), tests_by_id={"c2": "[2]"})
+    assert live.code_tests({"id": "c1", "tests": "[1]"}) == "[1]"
+    assert live.code_tests({"id": "c2"}) == "[2]"
+    assert live.code_tests({"id": "c3", "public_tests": "[3]"}) == "[3]"
+    with pytest.raises(KeyError):
+        live.code_tests({"id": "c4"})
