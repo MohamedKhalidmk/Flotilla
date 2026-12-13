@@ -194,10 +194,12 @@ def test_metrics_server_serves_rows_and_the_monitor_page_in_its_style(tmp_path):
 
 
 def test_stage_gate_is_paired_with_deep_from_stage_3_and_uses_the_reference_slice_in_stages_1_and_2(tmp_path):
-    """Checks beats_deep: from stage 3 the chain is compared with deep's own step-1 answers on the same questions (95% CI of the paired accuracy difference above 0, positive reward difference); a tie or a noisy gain does not pass; stages 1 and 2 use the pooled reference slice; every stage-3+ chain starts with deep, stage 2's step 1 is the router's (2026-12-13).
+    """Checks beats_deep: from stage 3 the chain is compared with deep's own step-1 answers on the same questions (95% CI of the paired accuracy difference above 0, positive reward difference); a tie or a noisy gain does not pass; stages 1 and 2 use the pooled reference slice; since 2026-12-13 every stage uses it and the router picks step 1 everywhere (the paired gate is kept for a deep-first stage set in DEEP_FIRST).
     Guards against: moving stages on the noise of a small always-deep sample, as the first dry run did."""
     env, X = _fake_env(60)
     learn = lr.Learner(Policy(ROUTES), ReplayEnv(env, Budget(100, 1.0)), [], X, str(tmp_path))
+    monkey_deep_first = lr.DEEP_FIRST
+    lr.DEEP_FIRST = (3, 4)          # the paired gate, kept for a deep-first stage (none since 2026-12-13)
     learn.state["stage"] = 3
     last = [{"window": 1, "n_policy": 40, "accuracy": 95, "reward": 0.9}]
     learn.state["paired"] = [{"window": 1, "stage": 3, "d_acc": 1.0 if k < 12 else 0.0, "d_reward": 0.2}
@@ -219,6 +221,8 @@ def test_stage_gate_is_paired_with_deep_from_stage_3_and_uses_the_reference_slic
     log = []
     out = learn.answer({"id": "q1", "task_type": "math"}, log)
     assert out["step1"] == "deep" and log[0]["route"] == "deep" and "deep_correct" in out
+    lr.DEEP_FIRST = monkey_deep_first
+    assert lr.DEEP_FIRST == () and "vs reference" in learn.beats_deep(last)[1]
     assert lr.REF_FRAC == 0.25 and lr.LAM == 3e-4
 
 

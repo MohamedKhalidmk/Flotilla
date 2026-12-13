@@ -6,7 +6,7 @@ Stages (what the policy may do):
   2  chains of two: the router picks step 1, then the flip model decides whether to escalate to vote (first
      window: when P(right) < 0.7; then by the sampled gain). Before 2026-12-13 step 1 was deep; the user changed it so
      the router keeps choosing and exploring. Stage 2 keeps stage 1's stratified always-deep reference slice.
-  3  deep first, then a learned escalation to any other route.
+  3  the router's step 1, then a learned escalation to any other route (deep first before 2026-12-13).
   4  stage 3 plus an agreement check: after an escalation, the two answers are compared; if they disagree and
      neither was vote, vote breaks the tie.
 Stages 2-4 log every question to chains.jsonl: step-1 route and verdict, step-2 route and verdict (and the stage-4
@@ -82,7 +82,8 @@ DROP = 3
 MIN_WINDOWS = 2
 CI_Z = 1.96      # "beats always-deep": the lower end of the 95% CI of the accuracy difference is above 0
 REF_FRAC = 0.25  # stage 1's live always-deep reference slice
-DEEP_FIRST = (3, 4)   # stages whose chains start with deep (paired with it); 1 and 2: the router picks step 1
+DEEP_FIRST = ()   # stages whose chains start with deep: none since 2026-12-13 (the user: the router picks step 1 in
+#                   every stage, so every stage keeps the stratified always-deep reference slice); (3, 4) restores it
 STAGES = (1, 2, 3, 4)
 OUTCOMES = ("fixed", "broke", "wasted", "both_wrong", "missed", "kept")
 
@@ -530,6 +531,9 @@ class Learner:
                 "cost_unit": getattr(pol, "cost_unit", "seconds"), "lam": pol.lam,
                 "reward": round(sum(o["correct"] - pol.lam * o.get("cost", o["cost_s"]) for o in outs) / n, 4),
                 "pick_share": {r: round(100 * sum(o["step1"] == r for o in outs) / n, 1) for r in pol.routes},
+                "route_accuracy": {r: {"accuracy": round(100 * sum(bool(o["step1_correct"]) for o in outs
+                                                                    if o["step1"] == r) / k, 1), "n": k}
+                                   for r in pol.routes if (k := sum(o["step1"] == r for o in outs))},
                 "explore_share": round(100 * sum(o["explored"] for o in outs) / n, 1),
                 "escalation_share": round(100 * sum(o["step2"] != "stop" for o in outs) / n, 1),
                 "budget_spent_usd": round(b.spent_usd, 2), "budget_limit_usd": round(b.limit_usd, 2),
