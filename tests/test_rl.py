@@ -193,26 +193,28 @@ def test_metrics_server_serves_rows_and_the_monitor_page_in_its_style(tmp_path):
     assert "background: #000" not in page and "emoji" not in page.lower()
 
 
-def test_stage_gate_is_paired_with_deep_from_stage_2_and_uses_the_reference_slice_in_stage_1(tmp_path):
-    """Checks beats_deep: from stage 2 the chain is compared with deep's own step-1 answers on the same questions (95% CI of the paired accuracy difference above 0, positive reward difference); a tie or a noisy gain does not pass; stage 1 uses the pooled reference slice; every stage-2+ chain starts with deep.
+def test_stage_gate_is_paired_with_deep_from_stage_3_and_uses_the_reference_slice_in_stages_1_and_2(tmp_path):
+    """Checks beats_deep: from stage 3 the chain is compared with deep's own step-1 answers on the same questions (95% CI of the paired accuracy difference above 0, positive reward difference); a tie or a noisy gain does not pass; stages 1 and 2 use the pooled reference slice; every stage-3+ chain starts with deep, stage 2's step 1 is the router's (2026-12-13).
     Guards against: moving stages on the noise of a small always-deep sample, as the first dry run did."""
     env, X = _fake_env(60)
     learn = lr.Learner(Policy(ROUTES), ReplayEnv(env, Budget(100, 1.0)), [], X, str(tmp_path))
-    learn.state["stage"] = 2
+    learn.state["stage"] = 3
     last = [{"window": 1, "n_policy": 40, "accuracy": 95, "reward": 0.9}]
-    learn.state["paired"] = [{"window": 1, "stage": 2, "d_acc": 1.0 if k < 12 else 0.0, "d_reward": 0.2}
+    learn.state["paired"] = [{"window": 1, "stage": 3, "d_acc": 1.0 if k < 12 else 0.0, "d_reward": 0.2}
                              for k in range(40)]
     assert learn.beats_deep(last)[0] is True and "paired on 40 questions" in learn.beats_deep(last)[1]
-    learn.state["paired"] = [{"window": 1, "stage": 2, "d_acc": [1.0, -1.0, 0.0][k % 3], "d_reward": 0.0}
+    learn.state["paired"] = [{"window": 1, "stage": 3, "d_acc": [1.0, -1.0, 0.0][k % 3], "d_reward": 0.0}
                              for k in range(40)]
     assert learn.beats_deep(last)[0] is False
-    learn.state["paired"] = [{"window": 1, "stage": 2, "d_acc": 1.0 if k < 2 else 0.0, "d_reward": 0.05}
+    learn.state["paired"] = [{"window": 1, "stage": 3, "d_acc": 1.0 if k < 2 else 0.0, "d_reward": 0.05}
                              for k in range(40)]
     assert learn.beats_deep(last)[0] is False           # +5 points on 40 questions: CI includes 0
     learn.state["stage"] = 1
     learn.state["ref"] = [{"window": 1, "correct": k % 10 != 0, "cost_s": 100.0} for k in range(40)]
     ok, why = learn.beats_deep(last)
     assert ok is False and "vs reference 90.0 on 40 questions" in why
+    learn.state["stage"] = 2
+    assert "vs reference 90.0 on 40 questions" in learn.beats_deep(last)[1]
     learn.state["stage"] = 3
     log = []
     out = learn.answer({"id": "q1", "task_type": "math"}, log)
@@ -320,7 +322,7 @@ def test_token_cost_relabels_replay_and_live_runs_while_the_budget_still_charges
     assert ReplayEnv(env, Budget(100, 1.0), "seconds").run({"id": "q0"}, "vote")["cost"] == 400.0
     pol = lr.offline_policy(env, X, env["train_ids"])
     assert pol.cost_unit == "tokens" and pol.lam == LAM_TOKENS == lam_for("tokens") and lam_for("seconds") == lr.LAM
-    assert all(c == 100 + E.TOKEN_W * 50 for d in pol.data.values() for _, _, c in d)
+    assert all(c == 100 + E.TOKEN_W * 50 for d in pol.data.values() for _, _, c, *_ in d)
     assert lr.offline_policy(env, X, env["train_ids"], cost_unit="seconds").data["vote"][0][2] == 400.0
     import time
     from flotilla.rl.spend import Ledger
@@ -383,7 +385,8 @@ def test_concurrency_1_is_the_serial_learner_and_8_answers_the_same_windows(tmp_
     rows = metrics.read_rows(tmp_path / "c1")
     got = [[r["window"], r["stage"], r["accuracy"], r["cost_s"], r["cost_tokens"], r["escalation_share"],
             r["explore_share"]] for r in rows]
-    assert got == SERIAL_GOLDEN
+    assert got[:5] == SERIAL_GOLDEN[:5]      # stage 1 unchanged; stage 2's step 1 is the router's since 2026-12-13
+    assert [g[1] for g in got[5:10]] == [2] * 5 and any(r["pick_share"]["deep"] < 100 for r in rows[5:10])
     lr.dry_run("unused", str(tmp_path / "c8"), concurrency=8, **kw)
     r8 = metrics.read_rows(tmp_path / "c8")
     w1, w8 = _window_ids(tmp_path / "c1"), _window_ids(tmp_path / "c8")
@@ -735,3 +738,67 @@ def test_the_stall_watchdog_dumps_every_threads_stack_and_exits_1_when_the_learn
         assert "finished" not in p.stdout
     else:
         assert p.returncode == 0 and "finished" in p.stdout, p.stderr[-2000:]
+
+
+def test_live_weighting_calibration_stratified_reference_and_recalibrate(tmp_path):
+    """Checks the 2026-12-13 corrections: offline rows share a total weight that follows the live count (floor, full, shrinking to a quarter at 300 live rows); calibration learns stacked logit offsets from live rows so an overconfident route on a harder live task type is pulled down to its live accuracy; the reference slice keeps the window's task mix; stage 2's step 1 is the router's; recalibrate tags an old checkpoint's live rows, undoes a fresh move to stage 2 and restarts stage 1's gate for 3 windows.
+    Guards against: the stage-1 failure of the first live windows (heads fit almost only on the easier offline pool, deep predicted 90% right on live math where it got 62%)."""
+    import joblib
+    from flotilla.rl import policy as P
+    assert P.offline_total(0) == P.OFF_FLOOR and P.offline_total(80) == 80 and P.offline_total(400) == 100
+    w = P.row_weights([False] * 100 + [True] * 300)
+    assert abs(w[:100].sum() - 75) < 1e-9 and (w[100:] == 1).all()
+    rng = np.random.default_rng(0)
+    pol = Policy(["deep", "fast"], lam=0.0)
+    for k in range(400):        # offline: deep right 90% everywhere
+        pol.observe(rng.normal(size=4), "deep", {"correct": rng.random() < 0.9, "cost": 1.0})
+        pol.observe(rng.normal(size=4), "fast", {"correct": rng.random() < 0.5, "cost": 1.0})
+    for k in range(120):        # live math: deep right 60%
+        pol.observe(rng.normal(size=4), "deep", {"correct": rng.random() < 0.6, "cost": 1.0, "task_type": "math"},
+                    live=True)
+    pol.fit()
+    before = np.mean([pol.route_scores(rng.normal(size=4), explore=False, task="math")["deep"][2] for _ in range(50)])
+    pol.live_weighting = pol.calibrate = True
+    pol.fit()
+    after = np.mean([pol.route_scores(rng.normal(size=4), explore=False, task="math")["deep"][2] for _ in range(50)])
+    live_acc = np.mean([t[1] for t in pol.data["deep"] if t[3]])
+    assert before > 0.75 and abs(after - live_acc) < 0.08 and pol.cal["*"]["math"] < 0
+    probs = pol.pick_probs(rng.normal(size=4), task="math")
+    assert abs(sum(probs.values()) - 1) < 1e-9
+    qs = [{"id": f"q{i}", "task_type": ["math", "code", "code", "instruction"][i % 4]} for i in range(100)]
+    ref = lr.stratified_ref(qs, 25, __import__("random").Random(1))
+    from collections import Counter
+    assert len(ref) == 25 and Counter(qs[i]["task_type"] for i in ref) == {"code": 13, "math": 6, "instruction": 6}
+    env, X = _fake_env(60)
+    learn = lr.Learner(lr.offline_policy(env, X, env["train_ids"]), ReplayEnv(env, Budget(100, 1.0)), [], X,
+                       str(tmp_path / "s2"))
+    learn.state["stage"] = 2
+    learn.log_props = True
+    out = learn.answer({"id": "q1", "task_type": "math"}, [])
+    assert "propensity" in out and out["propensity"] == out["pick_probs"][out["step1"]]
+    # recalibrate on a pre-2026-12-13 style checkpoint: rows without live flags, then a fresh move to stage 2
+    rd = tmp_path / "rc"
+    (rd / "checkpoints").mkdir(parents=True)
+    old = lr.offline_policy(env, X, env["train_ids"])
+    old.data = {r: [t[:3] for t in d] for r, d in old.data.items()}
+    old.flip_data = [t[:2] for t in old.flip_data]
+    runs = []
+    for i in env["ids"][40:60]:
+        rec = ReplayEnv(env, Budget(100, 1.0)).run({"id": i}, "deep")
+        rec.update(id=i, route="deep", task_type="math", window=1, cost_tokens=rec["cost"])
+        old.observe(np.asarray(X[i]), "deep", rec)
+        old.data["deep"][-1] = old.data["deep"][-1][:3]
+        old.flip_data[-1] = old.flip_data[-1][:2]
+        runs.append(rec)
+    (rd / "runs.jsonl").write_text("".join(json.dumps(r, default=str) + "\n" for r in runs))
+    (rd / "metrics.jsonl").write_text("")
+    st = {"pos": 20, "window": 1, "stage": 2, "stage_windows": [], "history": [{"window": 1, "stage": 1}],
+          "done": False, "ref": [], "paired": [], "questions_done": 20, "last_decision": "moved to stage 2"}
+    joblib.dump({"policy": old, "state": st, "budget_seconds": 0.0, "rng": __import__("random").Random(0).getstate()},
+                rd / "checkpoints" / "latest.joblib")
+    rep = lr.recalibrate(str(rd))
+    blob = joblib.load(rd / "checkpoints" / "latest.joblib")
+    s = blob["state"]
+    assert rep["undid_stage_2"] and s["stage"] == 1 and s["min_windows"] == 3 and s["ref_from_window"] == 2
+    assert s["ref_stratified"] and rep["rows"]["deep"] == {"offline": 60, "live": 20}
+    assert blob["policy"].live_weighting and blob["policy"].calibrate and (rd / "checkpoints" / "latest.joblib.before-calibrate").exists()

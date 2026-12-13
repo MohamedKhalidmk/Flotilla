@@ -3,7 +3,9 @@ updated online after every window of questions.
 
 Stages (what the policy may do):
   1  single pick: step 1 only.
-  2  chains of two: deep first, then escalate to vote (first window: when P(right) < 0.7; then by the sampled gain).
+  2  chains of two: the router picks step 1, then the flip model decides whether to escalate to vote (first
+     window: when P(right) < 0.7; then by the sampled gain). Before 2026-12-13 step 1 was deep; the user changed it so
+     the router keeps choosing and exploring. Stage 2 keeps stage 1's stratified always-deep reference slice.
   3  deep first, then a learned escalation to any other route.
   4  stage 3 plus an agreement check: after an escalation, the two answers are compared; if they disagree and
      neither was vote, vote breaks the tie.
@@ -15,7 +17,9 @@ wasted (escalated though step 1 was right, still right), both_wrong (escalated, 
 "Beats always-deep" (over the last RUNNING windows of the stage):
   - stage 1: against the live reference, a slice of every window (ref_frac, 0.25) answered by deep alone and pooled
     over every window so far: the 95% CI of the accuracy gap above 0 and reward above the reference's.
-  - stage 2 on: every chain runs deep first, so the comparison is paired on the same questions: the chain's final
+  - stages 1 and 2 since 2026-12-13: the reference slice is drawn stratified by task type (the window's mix), and
+    the gate compares against the reference answered since state["ref_from_window"] (the corrected policy's).
+  - stages 3 and 4: every chain runs deep first, so the comparison is paired on the same questions: the chain's final
     answer against deep's own step-1 answer. Beats when the 95% CI of the mean paired accuracy difference is above 0
     and the mean paired reward difference (escalation costs included) is positive. No reference slice is needed.
 Move to the next stage as soon as the stage beats always-deep, or when accuracy levels off (the running accuracy has
@@ -78,6 +82,7 @@ DROP = 3
 MIN_WINDOWS = 2
 CI_Z = 1.96      # "beats always-deep": the lower end of the 95% CI of the accuracy difference is above 0
 REF_FRAC = 0.25  # stage 1's live always-deep reference slice
+DEEP_FIRST = (3, 4)   # stages whose chains start with deep (paired with it); 1 and 2: the router picks step 1
 STAGES = (1, 2, 3, 4)
 OUTCOMES = ("fixed", "broke", "wasted", "both_wrong", "missed", "kept")
 
@@ -120,11 +125,40 @@ def failed_run(err: Exception, wall_s: float) -> dict:
             "wall_seconds": float(wall_s), "reward": 0.0}
 
 
+def stratified_ref(qs: list[dict], n_ref: int, rng: random.Random) -> set[int]:
+    """n_ref question indices drawn stratified by task type: each type gets its share of n_ref (largest remainder),
+    so the always-deep reference has the window's task mix."""
+    by = {}
+    for i, q in enumerate(qs):
+        by.setdefault(q.get("task_type"), []).append(i)
+    quota = {t: n_ref * len(v) / len(qs) for t, v in by.items()}
+    take = {t: int(math.floor(x)) for t, x in quota.items()}
+    for t in sorted(quota, key=lambda t: quota[t] - take[t], reverse=True)[: n_ref - sum(take.values())]:
+        take[t] += 1
+    out = set()
+    for t in sorted(by, key=str):
+        out |= set(rng.sample(by[t], min(take[t], len(by[t]))))
+    return out
+
+
+def by_task(rows: list[dict], key: str = "task_type") -> dict:
+    """{task type: accuracy %, n} over rows that carry it."""
+    out = {}
+    for r in rows:
+        t = r.get(key)
+        if t is None:
+            continue
+        a = out.setdefault(t, [0, 0])
+        a[0] += bool(r["correct"])
+        a[1] += 1
+    return {t: {"accuracy": round(100 * a / n, 1), "n": n} for t, (a, n) in sorted(out.items())}
+
+
 class Learner:
     def __init__(self, policy: Policy, env, stream: list[dict], embed, run_dir: str, window: int = 100,
                  ref_frac: float = REF_FRAC, pause_hook=None, auto_decision: str | None = None, seed: int = 0,
                  concurrency: int = 1, refit_every: int | None = None, question_rng: bool | None = None,
-                 checkpoint_every: int = 0, stall_s: float = 0):
+                 checkpoint_every: int = 0, stall_s: float = 0, log_props: bool = False):
         """stream: question rows in order; embed: {id: vector} or a function rows -> (n, d); pause_hook: a shell
         command or a callable (None: no-op); auto_decision: answer decisions without waiting (dry run).
         concurrency: questions in flight at once (1: the serial learner). refit_every: observe and refit after every
@@ -134,6 +168,7 @@ class Learner:
         self.policy, self.env, self.stream, self.embed = policy, env, stream, embed
         self.concurrency, self.seed, self.checkpoint_every = max(1, int(concurrency)), seed, int(checkpoint_every)
         self.stall_s = float(stall_s)
+        self.log_props = log_props
         self.refit_every = (self.concurrency if self.concurrency > 1 else 0) if refit_every is None else refit_every
         self.question_rng = self.concurrency > 1 if question_rng is None else question_rng
         self._plock, self._halt = threading.RLock(), None
@@ -145,6 +180,11 @@ class Learner:
         self.state = {"pos": 0, "window": 0, "stage": 1, "stage_windows": [], "history": [], "done": False,
                       "ref": [], "paired": [], "questions_done": 0,
                       "last_decision": "started from the offline policy"}
+
+    def _ref(self) -> list[dict]:
+        """The always-deep reference slice the gate uses: entries since state["ref_from_window"] (all by default)."""
+        k = self.state.get("ref_from_window", 0)
+        return [r for r in self.state["ref"] if r["window"] >= k]
 
     def _alive(self) -> None:
         """Progress (a question started or finished, a window began): re-arms the stall watchdog. With stall_s > 0,
@@ -188,21 +228,28 @@ class Learner:
         them at once (the concurrent window applies them in groups from the main thread)."""
         st, pol = self.state["stage"], self.policy
         x = self._x(q) if x is None else x
-        _obs = pol.observe if obs is None else (lambda *a: obs.append(a))
+        _obs = (lambda *a: pol.observe(*a, live=True)) if obs is None else (lambda *a: obs.append(a))
         observe = lambda x_, r_, rec_: None if rec_.get("failed") else _obs(x_, r_, rec_)
         allowed = [r for r in pol.routes if self.env.has(q["id"], r)] or pol.routes
         first_window = not any(h["stage"] == st for h in self.state["history"])
         thr = INIT_THRESHOLD if st == 2 and first_window else None
-        if st >= 2:     # every chain runs deep first: the paired always-deep reference comes for free
+        task = q.get("task_type")
+        probs = None
+        if st in DEEP_FIRST:     # every chain runs deep first: the paired always-deep reference comes for free
             a, explored = ("deep" if "deep" in allowed else allowed[0]), False
         else:
             with self._plock:
-                a, explored = pol.pick(x, allowed, rng=rng)
+                a, explored = pol.pick(x, allowed, rng=rng, task=task)
+                if self.log_props:
+                    probs = pol.pick_probs(x, allowed, task=task, seed=hash(q["id"]) % (2 ** 31))
         ra = self._run(q, a, log)
+        ra.setdefault("task_type", task)
         observe(x, a, ra)
         out = {"id": q["id"], "stage": st, "step1": a, "step1_correct": bool(ra["correct"]), "step2": "stop",
                "step2_correct": None, "final": a, "explored": explored, "correct": ra["correct"],
-               **run_costs(ra), "pass": q.get("pass", 1)}
+               **run_costs(ra), "pass": q.get("pass", 1), "task_type": task}
+        if probs is not None:
+            out["pick_probs"], out["propensity"] = probs, probs.get(a)
         if ra.get("invalid"):
             out["invalid"] = True
         if a == "deep":
@@ -216,14 +263,15 @@ class Learner:
         if not targets:
             return out
         with self._plock:
-            b, pr = pol.escalate(x, a, ra, targets, threshold=thr, rng=rng)
+            b, pr = pol.escalate(x, a, ra, targets, threshold=thr, rng=rng, task=task)
         out["p_right"] = pr
         if b == "stop":
             return out
         with self._plock:
             out["explored"] = out["explored"] or b != pol.escalate(x, a, ra, targets, explore=False, threshold=thr,
-                                                                  rng=rng)[0]
+                                                                  rng=rng, task=task)[0]
         rb = self._run(q, b, log)
+        rb.setdefault("task_type", task)
         observe(x, b, rb)
         out.update(step2=b, step2_correct=bool(rb["correct"]), final=b, correct=rb["correct"])
         out["invalid"] = out.get("invalid", False) or bool(rb.get("invalid"))
@@ -234,6 +282,7 @@ class Learner:
             out["agree"] = agree
             if not agree:
                 rv = self._run(q, "vote", log)
+                rv.setdefault("task_type", task)
                 observe(x, "vote", rv)
                 out.update(step3="vote", step3_correct=bool(rv["correct"]), final="vote", correct=rv["correct"])
                 out["invalid"] = out.get("invalid", False) or bool(rv.get("invalid"))
@@ -257,6 +306,7 @@ class Learner:
         try:
             if is_ref:
                 r = self._run(q, "deep", log)
+                r.setdefault("task_type", q.get("task_type"))
                 if not r.get("failed"):
                     obs.append((x, "deep", r))
                 return {"i": i, "kind": "ref", "rec": r, "log": log, "obs": obs}
@@ -296,7 +346,7 @@ class Learner:
         """Main thread: a group of finished questions' runs observed (in question-index order), then a refit."""
         for res in sorted(group, key=lambda r: r["i"]):
             for o in res["obs"]:
-                self.policy.observe(*o)
+                self.policy.observe(*o, live=True)
         if refit:
             with self._plock:
                 self.policy.fit()
@@ -323,8 +373,10 @@ class Learner:
             if not qs:
                 return None
             s["window"] += 1
-            n_ref = max(1, round(self.ref_frac * len(qs))) if self.ref_frac > 0 and s["stage"] == 1 else 0
-            ref_idx = set(self.rng.sample(range(len(qs)), min(n_ref, len(qs))))
+            n_ref = (max(1, round(self.ref_frac * len(qs))) if self.ref_frac > 0 and s["stage"] not in DEEP_FIRST
+                     else 0)
+            ref_idx = (stratified_ref(qs, n_ref, self.rng) if s.get("ref_stratified") else
+                       set(self.rng.sample(range(len(qs)), min(n_ref, len(qs)))))
             is_ref = [i in ref_idx and self.env.has(q["id"], "deep") for i, q in enumerate(qs)]
             results = {}
         self._alive()
@@ -373,14 +425,26 @@ class Learner:
             s["window"] -= 1
             self.need_decision(self._halt or "nothing to run", final=bool(self._halt and "budget" in self._halt))
             return {"window": s["window"], "empty": True}
-        log, outs, n_invalid = [], [], 0
+        log, outs, n_invalid, qlog = [], [], 0, []
         for res in [results[i] for i in sorted(results)]:
             log += res["log"]
+            if res["kind"] in ("ref", "q"):
+                o = res.get("out") or {}
+                rec = res.get("rec") or {}
+                qlog.append({"window": s["window"], "stage": s["stage"], "id": qs[res["i"]]["id"], "i": res["i"],
+                             "task_type": qs[res["i"]].get("task_type"), "kind": res["kind"],
+                             "step1": o.get("step1", "deep"), "explored": o.get("explored", False),
+                             "propensity": o.get("propensity"), "pick_probs": o.get("pick_probs"),
+                             "step2": o.get("step2", "stop"),
+                             "correct": bool(o["correct"] if o else rec.get("correct")),
+                             "invalid": bool(o.get("invalid") or rec.get("invalid")),
+                             "cost_tokens": (o or rec).get("cost_tokens")})
             if (res.get("rec") or res.get("out") or {}).get("invalid"):
                 n_invalid += 1          # graded by nobody: in runs.jsonl (invalid True), in no stat
                 continue
             if res["kind"] == "ref":
-                s["ref"].append({"window": s["window"], "id": qs[res["i"]]["id"], "correct": bool(res["rec"]["correct"]),
+                s["ref"].append({"window": s["window"], "id": qs[res["i"]]["id"], "task_type": qs[res["i"]].get("task_type"),
+                                 "correct": bool(res["rec"]["correct"]),
                                  **run_costs(res["rec"])})
             elif res["kind"] == "q":
                 outs.append(res["out"])
@@ -394,12 +458,16 @@ class Learner:
                                                       "p_right", "cost_s", "cost_tokens", "h100_equiv_s", "explored")}
                               | {"window": s["window"], "wall_seconds": o["cost_s"],
                                  "serial_cost_usd": round(o["cost_s"] / 3600 * self.env.budget.rate, 6)})
+        if qlog:
+            with open(self.run_dir / "questions.jsonl", "a") as f:
+                for c in qlog:
+                    f.write(json.dumps(c, default=str) + "\n")
         if chains:
             with open(self.run_dir / "chains.jsonl", "a") as f:
                 for c in chains:
                     f.write(json.dumps(c, default=str) + "\n")
         for o in outs:
-            if "deep_correct" in o:
+            if "deep_correct" in o and o["stage"] in DEEP_FIRST:
                 s["paired"].append({"window": s["window"], "stage": s["stage"],
                                     "d_acc": float(o["correct"]) - float(o["deep_correct"]),
                                     "d_reward": float(o["correct"]) - float(o["deep_correct"])
@@ -429,12 +497,12 @@ class Learner:
         n = len(outs) or 1
         paired = [o for o in outs if "deep_correct" in o]
         ref_costs = {}
-        if s["stage"] >= 2 and paired:      # deep's own step-1 answers on these questions
+        if s["stage"] in DEEP_FIRST and paired:      # deep's own step-1 answers on these questions
             ref_acc = 100 * np.mean([o["deep_correct"] for o in paired])
             ref_costs = {k: float(np.mean([o.get(f"deep_{k}", 0.0) for o in paired])) for k in COSTS}
             ref_kind = "paired"
-        else:                               # stage 1: the pooled reference slice
-            ref_w = s["ref"]
+        else:                               # stages 1-2: the pooled reference slice (since ref_from_window)
+            ref_w = self._ref()
             ref_acc = 100 * np.mean([r["correct"] for r in ref_w]) if ref_w else None
             if ref_w:
                 ref_costs = {k: float(np.mean([r.get(k, r["cost_s"] if k == "cost" else 0.0) for r in ref_w]))
@@ -468,7 +536,8 @@ class Learner:
                 "budget_basis": "instance uptime + disk" if b.ledger is not None else "summed question seconds",
                 "gpu_seconds": round(b.seconds, 1),
                 "questions_done": s["questions_done"], "last_decision": s["last_decision"], "n_policy": len(outs),
-                "always_deep_kind": ref_kind,
+                "always_deep_kind": ref_kind, "always_deep_n": len(paired) if ref_kind == "paired" else len(self._ref()),
+                "accuracy_by_task": by_task(outs), "always_deep_by_task": by_task(self._ref(), key="task_type"),
                 **{k: sum(o.get("outcome") == k for o in outs) for k in OUTCOMES}, "pass": max(passes) if passes else 1,
                 "seen_questions": bool(passes) and max(passes) > 1,
                 **self._same_question_deep(outs)}
@@ -489,8 +558,9 @@ class Learner:
         if self.env.budget.left_usd <= 0:
             return self.need_decision(f"budget limit reached (${self.env.budget.spent_usd:.2f} of "
                                       f"${self.env.budget.limit_usd:.2f}) in stage {s['stage']}", final=True)
-        if len(w) < MIN_WINDOWS:
-            s["last_decision"] = f"window {s['window']}: stage {s['stage']}, collecting ({len(w)}/{MIN_WINDOWS})"
+        need = max(MIN_WINDOWS, s.get("min_windows", 0))
+        if len(w) < need:
+            s["last_decision"] = f"window {s['window']}: stage {s['stage']}, collecting ({len(w)}/{need})"
             return
         last = w[-RUNNING:]
         acc = float(np.mean([m["accuracy"] for m in last]))
@@ -517,7 +587,7 @@ class Learner:
         and a positive reward difference. Returns (beats or None when there is no reference, reason)."""
         s, lam = self.state, self.policy.lam
         wins = {m["window"] for m in last}
-        if s["stage"] >= 2:
+        if s["stage"] in DEEP_FIRST:
             d = [p for p in s["paired"] if p["window"] in wins and p["stage"] == s["stage"]]
             if len(d) < 2:
                 return None, ""
@@ -527,7 +597,7 @@ class Learner:
             lo, hi = mean - CI_Z * se, mean + CI_Z * se
             return bool(lo > 0 and dr > 0), (f"paired on {len(d)} questions: accuracy difference {mean:+.1f} points "
                                        f"(95% CI {lo:+.1f} to {hi:+.1f}), reward difference {dr:+.4f}")
-        ref_w = s["ref"]
+        ref_w = self._ref()
         if not ref_w:
             return None, ""
         n_pol = sum(m["n_policy"] for m in last)
@@ -547,6 +617,7 @@ class Learner:
             return self.need_decision(reason + "; stage 4 is the last stage", final=True)
         s["stage"] += 1
         s["stage_windows"], s["stage_best"], s["since_best"] = [], -1, 0
+        s.pop("min_windows", None)
         s["last_decision"] = f"{reason}; moved to stage {s['stage']}"
         self._log_decision({"window": s["window"], "kind": "next_stage", "reason": reason, "stage": s["stage"]})
 
@@ -897,6 +968,125 @@ def pass_summary(hist: list[dict]) -> list[dict]:
     return out
 
 
+def tag_live_rows(pol: Policy, runs: list[dict]) -> dict:
+    """A policy pickled before 2026-12-13 has no live flag on its rows: the last rows of each route are the valid live
+    runs (observed after the offline policy's), matched by (correct, cost) to runs.jsonl for their task type; the flip
+    rows observed with them are the last ones, matched by embedding. Returns per-route counts; raises when the counts
+    or values do not match."""
+    from collections import Counter
+    valid = [r for r in runs if not r.get("invalid") and not r.get("failed") and r.get("correct") is not None]
+    by_route = {}
+    for r in valid:
+        by_route.setdefault(r["route"], []).append(r)
+    rep, emb_task = {}, {}
+    for route in pol.routes:
+        d = [Policy._row(t, 5) for t in pol.data[route]]
+        lv = by_route.get(route, [])
+        n_off = len(d) - len(lv)
+        if n_off < 0:
+            raise ValueError(f"{route}: {len(lv)} live runs but {len(d)} rows")
+        pool = Counter((bool(r["correct"]), round(float(r.get("cost", r.get("cost_tokens", 0.0))), 2)) for r in lv)
+        tasks = {}
+        for r in lv:
+            tasks.setdefault((bool(r["correct"]), round(float(r.get("cost", r.get("cost_tokens", 0.0))), 2)),
+                             []).append(r["task_type"])
+        new = []
+        for k, t in enumerate(d):
+            if k < n_off:
+                new.append((t[0], t[1], t[2], False, None))
+                continue
+            key = (bool(t[1]), round(float(t[2]), 2))
+            if not pool.get(key):
+                raise ValueError(f"{route}: live row {k} (correct {t[1]}, cost {t[2]}) not in runs.jsonl")
+            pool[key] -= 1
+            task = tasks[key].pop()
+            new.append((t[0], t[1], t[2], True, task))
+            emb_task[np.asarray(t[0], np.float32).tobytes()] = task
+        pol.data[route] = new
+        rep[route] = {"offline": n_off, "live": len(lv)}
+    n_live = sum(v["live"] for v in rep.values())
+    fd = [Policy._row(t, 5) for t in pol.flip_data]
+    dim = len(next(iter(pol.data[pol.routes[0]]))[0])
+    out = []
+    for k, t in enumerate(fd):
+        if k < len(fd) - n_live:
+            out.append((t[0], t[1], False, None, pol.routes[int(np.argmax(t[0][-len(pol.routes):]))]))
+            continue
+        task = emb_task.get(np.asarray(t[0][:dim], np.float32).tobytes())
+        if task is None:
+            raise ValueError(f"flip row {k}: no live step-1 row with its embedding")
+        out.append((t[0], t[1], True, task, pol.routes[int(np.argmax(t[0][-len(pol.routes):]))]))
+    pol.flip_data = out
+    rep["flip"] = {"offline": len(fd) - n_live, "live": n_live}
+    return rep
+
+
+def calibration_table(pol: Policy, oob: bool = True) -> dict:
+    """{route: {task: [n, mean predicted P(right) %, actual %]}} over the live rows (oob: each row predicted only by
+    the copies that did not draw it), with the policy's calibration applied when it is on."""
+    out = {}
+    for r in pol.routes:
+        rows = [(k, Policy._row(t, 5)) for k, t in enumerate(pol.data[r])]
+        live = [(k, t) for k, t in rows if t[3]]
+        if not live:
+            continue
+        X = np.stack([t[0] for _, t in live])
+        p = pol.p[r].oob_mean(X, np.array([k for k, _ in live])) if oob else pol.p[r].all(X).mean(0)
+        tasks = [t[4] for _, t in live]
+        p = np.array([pol._adj(pi, r, ti) for pi, ti in zip(p, tasks)])
+        for t in sorted(set(map(str, tasks))):
+            m = np.array([str(x) == t for x in tasks])
+            out.setdefault(r, {})[t] = [int(m.sum()), round(100 * float(p[m].mean()), 1),
+                                        round(100 * float(np.mean([live[i][1][1] for i in np.where(m)[0]])), 1)]
+    return out
+
+
+def recalibrate(run_dir: str, checkpoint: str | None = None, min_windows: int = 3) -> dict:
+    """2026-12-13, the user's change of plan after stage 1's first 4 windows trailed always-deep: with the learner
+    stopped at a window boundary, the latest checkpoint's policy gets live flags on its rows (tag_live_rows), live
+    weighting and calibration on, and a refit; stage 1 restarts its gate on the corrected policy (a move to stage 2 at
+    that boundary is undone): no stage decision for min_windows windows, the reference since the next window drawn
+    stratified by task type. Originals kept as *.before-calibrate. Returns the calibration before and after."""
+    import os
+    import shutil
+    import joblib
+    rd = Path(run_dir)
+    ck = Path(checkpoint) if checkpoint else rd / "checkpoints" / "latest.joblib"
+    for f in (ck, rd / "metrics.jsonl", rd / "decisions.jsonl"):
+        b = f.with_name(f.name + ".before-calibrate")
+        if f.exists() and not b.exists():
+            shutil.copy2(f, b)
+    blob = joblib.load(ck)
+    st, pol = blob["state"], blob["policy"]
+    if st.get("partial"):
+        raise ValueError("the checkpoint is inside a window: recalibrate at a window boundary")
+    runs = [json.loads(l) for l in open(rd / "runs.jsonl") if l.strip()]
+    tags = tag_live_rows(pol, runs)
+    before = calibration_table(pol, oob=False)
+    pol.live_weighting, pol.calibrate = True, True
+    pol.fit()
+    after = calibration_table(pol)
+    moved = st["stage"] != 1
+    if moved:
+        if st["stage"] != 2 or any(h["stage"] >= 2 for h in st["history"]):
+            raise ValueError(f"stage {st['stage']} with stage-2+ windows: not a fresh move to undo")
+        st["stage"] = 1
+    st["stage_windows"], st["stage_best"], st["since_best"] = [], -1, 0
+    st["min_windows"], st["ref_from_window"], st["ref_stratified"] = min_windows, st["window"] + 1, True
+    reason = ("user, 2026-12-13: stage 1 restarted on the corrected policy (live weighting and per route x task "
+              f"calibration), at least {min_windows} windows, stratified reference from window {st['window'] + 1}"
+              + ("; the move to stage 2 at this boundary undone" if moved else ""))
+    st["last_decision"] = reason
+    with open(rd / "decisions.jsonl", "a") as f:
+        f.write(json.dumps({"window": st["window"], "kind": "recalibrate", "reason": reason, "stage": 1}) + "\n")
+    for dest in (rd / "checkpoints" / f"w{st['window']:04d}-calibrated.joblib", rd / "checkpoints" / "latest.joblib"):
+        tmp = dest.with_suffix(".tmp")
+        joblib.dump(blob, tmp)
+        os.replace(tmp, dest)
+    return {"rows": tags, "undid_stage_2": moved, "before": before, "after_oob": after,
+            "offsets": {"p": pol.cal, "flip": pol.flip_cal}}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -939,10 +1129,17 @@ def main() -> None:
                                 "(systemd restarts from the checkpoint); 0: off; keep above --timeout-s")
             p.add_argument("--auto-decide", choices=("rules",), default=None,
                            help="answer the learner's pauses with auto_rules instead of waiting for decision.json")
+    rc = sub.add_parser("recalibrate", help="live weighting + calibration, stage 1 gate restart (learner stopped)")
+    rc.add_argument("--run-dir", required=True)
+    rc.add_argument("--checkpoint", default=None)
+    rc.add_argument("--min-windows", type=int, default=3)
     iv = sub.add_parser("invalidate", help="mark failed runs invalid after the fact (learner stopped)")
     iv.add_argument("--run-dir", required=True)
     iv.add_argument("--error", required=True, help="error prefix, e.g. \"KeyError: 'tests'\"")
     a = ap.parse_args()
+    if a.cmd == "recalibrate":
+        print(json.dumps(recalibrate(a.run_dir, a.checkpoint, a.min_windows), indent=1, default=str))
+        return
     if a.cmd == "invalidate":
         print(json.dumps(invalidate(a.run_dir, a.error), indent=1))
         return
@@ -973,7 +1170,7 @@ def main() -> None:
                                                                   if r.get("tests")}), stream,
                      emb, a.run_dir, window=a.window, concurrency=a.concurrency, refit_every=a.refit_every,
                      ref_frac=a.ref_frac, pause_hook=a.pause_cmd, checkpoint_every=a.checkpoint_every,
-                     stall_s=a.stall_s,
+                     stall_s=a.stall_s, log_props=True,
                      auto_decision=auto_rules if a.auto_decide == "rules" else None)
         if a.resume:
             lr.restore()
