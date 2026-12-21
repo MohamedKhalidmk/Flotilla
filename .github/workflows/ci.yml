@@ -20,9 +20,18 @@ jobs:
           python-version: "3.12"
 
       - name: Install the service's requirements   # the pinned versions from service/requirements.txt
-        run: pip install -r service/requirements.txt
+        run: pip install -r service/requirements.txt -r service/requirements-router.txt
+
+      - name: Research code at the pinned commit   # the one the image uses (ROUTER_REF in the Dockerfile)
+        run: |
+          REF=$(sed -n 's/^ARG ROUTER_REF=//p' Dockerfile)
+          git fetch -q --depth 1 origin "$REF"
+          mkdir -p "$RUNNER_TEMP/flotilla"
+          git archive "$REF" flotilla prompts configs/systems configs/route_sets | tar -x -C "$RUNNER_TEMP/flotilla"
 
       - name: Service tests                        # only service/tests, against the local fake Qwen
+        env:
+          ROUTER_DIR: ${{ runner.temp }}/flotilla
         run: python -m pytest -v service/tests
 
       - name: Build the image                      # the same Dockerfile you build locally
