@@ -77,6 +77,22 @@ fixes the same routes scored 0.825 to 0.899
 ([failure report](experiments/test-04-strategy-router/runs/run-02/audit/failure_report.md)). The four Memory routes
 follow the GRAFT run.
 
+## 🔬 Research
+
+**The idea.** A small learned router, trained with reinforcement learning, teaches a frozen Qwen when and how to use its
+tools and strategies. Qwen's weights never change; only the router learns. This is ongoing work, with a paper planned.
+
+**Related work.** [ReTool](https://openreview.net/forum?id=tRk1nofSmz) (Feng et al., ICLR 2026) uses reinforcement
+learning to train the model itself to use a code tool. Flotilla trains only the router, which is far cheaper and maybe
+more accurate; that second part is not shown yet. The two sets of numbers are not directly comparable: the base model
+and the AIME year are different.
+
+**Limits so far.**
+
+- On GPQA-Diamond the router almost never escalated to a second route, and it scored below always using Deep.
+- It has only been trained and tested on Qwen3.8-27B. Whether it transfers to other models is untested.
+- More experiments are planned.
+
 ## 📜 Decisions
 
 | Rule | Question | Outcome |
