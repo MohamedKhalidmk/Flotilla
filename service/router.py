@@ -10,12 +10,16 @@ import os
 import sys
 import time
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROUTER_DIR = Path(os.environ.get("ROUTER_DIR", "/opt/flotilla"))
 TASK_TYPES = {"math", "code", "instruction", "science_mc", "general"}
 ALIASES = {"mc": "science_mc", "science": "science_mc"}
+
+
+open_clients: ContextVar[list] = ContextVar("open_clients")   # the model clients of the question being answered
 
 
 class QwenUnavailable(RuntimeError):
@@ -33,6 +37,21 @@ class Result:
     @property
     def escalated(self) -> bool:
         return len(self.steps) > 1
+
+
+def track_clients() -> None:
+    """The research code opens a client per route and never closes it; keep them, so each question closes its own."""
+    from flotilla.core import system
+    make = system.client_for
+    if getattr(make, "tracked", False):
+        return
+
+    def client_for(srv):
+        client = make(srv)
+        open_clients.get().append(client)
+        return client
+    client_for.tracked = True
+    system.client_for = client_for
 
 
 def norm_task(task_type: str | None) -> str:
@@ -63,6 +82,7 @@ class Stage3Router:
     def __init__(self, policy, embed, qwen_url: str, model: str, max_tokens: int = 0):
         """policy: flotilla.rl.policy.Policy; embed: rows -> (n, 384); max_tokens 0 keeps each route's own limit."""
         self.policy, self.embed, self.url, self.model, self.max_tokens = policy, embed, qwen_url, model, max_tokens
+        track_clients()
 
     @classmethod
     def load(cls, policy_path: str, qwen_url: str, model: str, max_tokens: int = 0) -> "Stage3Router":
@@ -133,7 +153,12 @@ class Stage3Router:
         """Blocking, one event loop per call: a tool that runs a program must not stall the health checks. Past
         timeout_s the open model calls are cancelled, so the model server stops working on them."""
         async def limited():
-            return await asyncio.wait_for(self._chain(question, norm_task(task_type), options), timeout_s)
+            clients = []
+            open_clients.set(clients)
+            try:
+                return await asyncio.wait_for(self._chain(question, norm_task(task_type), options), timeout_s)
+            finally:
+                await asyncio.gather(*(c.close() for c in clients), return_exceptions=True)
         return asyncio.run(limited())
 
 

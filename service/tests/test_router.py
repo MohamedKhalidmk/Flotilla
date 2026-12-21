@@ -92,6 +92,22 @@ def test_max_tokens_caps_every_route(qwen_url):
         assert {b["max_tokens"] for b in fake_qwen.received} == {want}
 
 
+def test_model_connections_are_closed(qwen_url, monkeypatch):
+    """Checks that every client a question opened is closed when it ends.
+    Guards against: sockets left open per question, and errors logged when they are collected later."""
+    seen, make = [], rt.open_clients
+    r = rt.Stage3Router(policy("fast", "deep"), embed, qwen_url, "qwen")
+    chain = r._chain
+
+    async def spy(*a):
+        out = await chain(*a)
+        seen.extend(make.get())
+        return out
+    monkeypatch.setattr(r, "_chain", spy)
+    r.answer("What is six times seven?", "math")
+    assert len(seen) >= 2 and all(c.is_closed() for c in seen)
+
+
 def test_task_type_names():
     """Checks the accepted task types, their short names, and that anything else is general.
     Guards against: an unknown name reaching the policy's calibration table."""
