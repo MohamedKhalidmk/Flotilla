@@ -87,9 +87,25 @@ learning to train the model itself to use a code tool. Flotilla trains only the 
 more accurate; that second part is not shown yet. The two sets of numbers are not directly comparable: the base model
 and the AIME year are different.
 
+**First scores.** Flotilla (Qwen with the router) against plain Qwen (one direct call, thinking on): same 4-bit model, same
+single L40S GPU, same 32k-token cap on every model call. An answer from plain Qwen that hits the cap counts as wrong.
+
+| Benchmark | System | Accuracy (95% CI) | Tokens per answer |
+|---|---|---|---|
+| AIME 2026 (30 questions, mean of 4 samples) | Flotilla | **97.5** (93.9 to 100) | 26,242 |
+| | Plain Qwen | 79.2 (66.3 to 92.1) | **16,085** |
+| GPQA-Diamond (198 questions, 1 sample) | Flotilla | 77.8 (71.5 to 83.0) | **5,378** |
+| | Plain Qwen | **80.8** (74.8 to 85.7) | 12,646 |
+
+Tokens are output tokens plus 0.18 × input tokens, over every call. On AIME 2026 Flotilla is 18.3 points ahead (95% CI
++5.3 to +31.4) but uses about 63% more tokens. On GPQA-Diamond it uses about 57% fewer tokens but lags by 3.0 points
+(−8.8 to +2.7, not significant).
+
 **Limits so far.**
 
-- On GPQA-Diamond the router almost never escalated to a second route, and it scored below always using Deep.
+- **Flotilla lags on GPQA-Diamond.** Always using Deep scores 84.3 there, 6.6 points more than the router (95% CI 1.5 to
+  11.6, significant). The router sent 197 of 198 questions to Tools and escalated only 2 to a second route.
+- AIME 2026 has only 30 questions, so its intervals are wide.
 - It has only been trained and tested on Qwen3.8-27B. Whether it transfers to other models is untested.
 - More experiments are planned.
 
