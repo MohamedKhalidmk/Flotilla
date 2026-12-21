@@ -20,6 +20,8 @@ RUN python -c "from transformers import AutoModel, AutoTokenizer as T; n='BAAI/b
     && python -c "import nltk; [nltk.download(p, download_dir='/opt/nltk', quiet=True) for p in ('punkt', 'punkt_tab')]"
 COPY --from=research /research /opt/flotilla
 COPY service/ service/
+# every package a route may import, so a missing one fails here and not on a question
+RUN python -c "import sys; sys.path.insert(0, '/opt/flotilla'); from flotilla.core import ifeval_rules, system, tools; assert ifeval_rules.registry(); from flotilla.core.vendor import open_instruct_if_functions; from flotilla.rl import learner; import math_verify, sympy, joblib, sklearn"
 RUN useradd -u 10001 -M flotilla && chmod -R a+rX /opt/hf /opt/nltk /opt/flotilla /app
 USER 10001
 ENV HF_HUB_OFFLINE=1

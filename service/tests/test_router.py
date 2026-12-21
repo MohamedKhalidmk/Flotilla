@@ -58,11 +58,13 @@ def policy(first: str, second: str | None) -> Policy:
     return pol
 
 
+@pytest.mark.parametrize("task", sorted(rt.TASK_TYPES))
 @pytest.mark.parametrize("route", ROUTES)
-def test_every_route_answers(qwen_url, route):
-    """Checks that each of the 7 routes the policy can pick runs its real flow and reads the final answer.
-    Guards against: a route whose config, prompt or package is missing from the image."""
-    r = rt.Stage3Router(policy(route, None), embed, qwen_url, "qwen").answer("What is six times seven?", "math")
+def test_every_route_answers(qwen_url, route, task):
+    """Checks that each of the 7 routes runs its real flow on every task type and reads the final answer.
+    Guards against: a config, prompt or package one of them needs missing from the image (lm-eval was, and only
+    instruction questions showed it)."""
+    r = rt.Stage3Router(policy(route, None), embed, qwen_url, "qwen").answer("What is six times seven?", task)
     assert (r.answer, r.route, r.escalated) == ("42", route, False)
     assert r.steps[0]["tokens_out"] >= 12 and r.steps[0]["model_calls"] >= 1
 
@@ -72,6 +74,21 @@ def test_escalates_to_a_second_route(qwen_url):
     Guards against: serving step 1 only, which is stage 1's behaviour under stage 3's name."""
     r = rt.Stage3Router(policy("fast", "deep"), embed, qwen_url, "qwen").answer("What is six times seven?", "math")
     assert [s["route"] for s in r.steps] == ["fast", "deep"] and r.route == "deep" and r.p_right < 0.5
+
+
+def test_broken_second_route_keeps_the_first_answer(qwen_url, monkeypatch):
+    """Checks that an exception in step 2 returns step 1's answer.
+    Guards against: a 500 for a question that already had an answer."""
+    r = rt.Stage3Router(policy("fast", "deep"), embed, qwen_url, "qwen")
+    run = r.run_route
+
+    async def broken(question, task, route, options):
+        if route == "deep":
+            raise ModuleNotFoundError("lm_eval")
+        return await run(question, task, route, options)
+    monkeypatch.setattr(r, "run_route", broken)
+    out = r.answer("What is six times seven?", "math")
+    assert (out.answer, out.route, [s["route"] for s in out.steps]) == ("42", "fast", ["fast", "deep"])
 
 
 def test_unreachable_model_server_fails_fast():

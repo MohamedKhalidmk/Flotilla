@@ -6,6 +6,7 @@ ROUTER_DIR holds the research code at a pinned commit (flotilla/, prompts/, conf
 release step registers in MLflow (service/export_policy.py)."""
 import asyncio
 import json
+import logging
 import os
 import sys
 import time
@@ -14,6 +15,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
+log = logging.getLogger("flotilla")
 ROUTER_DIR = Path(os.environ.get("ROUTER_DIR", "/opt/flotilla"))
 TASK_TYPES = {"math", "code", "instruction", "science_mc", "general"}
 ALIASES = {"mc": "science_mc", "science": "science_mc"}
@@ -142,7 +144,11 @@ class Stage3Router:
         b, p = self.policy.escalate(x, a, ra, targets, explore=False, task=task)
         res = Result(str(ra["answer"] or ""), a, [ra], round(p, 4), decide + time.time() - t0)
         if b != "stop":
-            rb = await self.run_route(question, task, b, options)
+            try:
+                rb = await self.run_route(question, task, b, options)
+            except Exception:  # noqa: BLE001 - there is an answer already; a broken second route must not lose it
+                log.exception("second route %s failed", b)
+                rb = {"route": b, "answer": None, "seconds": 0.0, "failed": True, "tokens_in": 0, "tokens_out": 0}
             res.steps.append(rb)
             if not rb["failed"] and rb["answer"] not in (None, ""):   # a lost second route keeps the first answer
                 res.answer, res.route = str(rb["answer"]), b
