@@ -1,0 +1,11 @@
+# The stage 3 router: the policy's heads, the question encoder, and the routes' checks and tools.
+numpy==2.5.4
+scikit-learn==1.10.0   # the version that fitted the policy
+joblib==1.6.0
+transformers==5.22.0
+sympy==1.14.0
+math-verify==0.9.0
+langdetect==1.0.9
+nltk==3.10.4
+pandas==3.1.0
+lm-eval[ifeval]==0.4.13   # IFEval's official checkers, used by the instruction checks
