@@ -1,4 +1,5 @@
 # The stage 3 router: the policy's heads, the question encoder, and the routes' checks and tools.
+torch==2.15.0   # the question encoder; the Dockerfile installs the CPU build of the same version first
 numpy==2.5.4
 scikit-learn==1.10.0   # the version that fitted the policy
 joblib==1.6.0
