@@ -1,6 +1,10 @@
-# Only the service goes into the image: no research code, data, keys or .git.
+# Only the service and the code its routes run go into the image: no data, runs, keys or .git.
 *
 !service/
+!flotilla/
+!prompts/
+!configs/systems/
+!configs/route_sets/
 service/tests/
 **/__pycache__/
 **/*.pyc

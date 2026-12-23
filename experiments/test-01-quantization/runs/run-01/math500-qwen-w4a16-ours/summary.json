@@ -1,6 +1,6 @@
 {
   "name": "math500-qwen-w4a16-ours",
-  "model": "/scratch/khaledmk/flotilla/quant/qwen3.8-27b-w4a16",
+  "model": "/scratch/USER/flotilla/quant/qwen3.8-27b-w4a16",
   "variant": {},
   "n": 500,
   "accuracy": 0.984,

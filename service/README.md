@@ -22,7 +22,7 @@ curl -s localhost:8000/answer -H 'Content-Type: application/json' -d '{"question
 
 Environment: `QWEN_URL` (OpenAI-compatible base URL, default `http://localhost:8001/v1`) and `QWEN_MODEL` (the
 served model name, default `qwen`; the clusters serve `qwen_w4a16`), `POLICY_PATH` (the router policy; without it every
-question takes one plain Deep call), `ROUTER_DIR` (the research code at the commit pinned in the Dockerfile),
+question takes one plain Deep call), `ROUTER_DIR` (the folder with this repo's `flotilla/`, `prompts/` and `configs/`),
 `MAX_TOKENS` (0 keeps each route's own limit), `ANSWER_TIMEOUT_S`, `MAX_IN_FLIGHT`.
 
 The `tools`, `forced_code` and `self_check` routes run programs the model wrote, inside this container. Keep secrets out

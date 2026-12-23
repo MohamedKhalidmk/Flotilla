@@ -11,7 +11,7 @@ Every prompt lives in `prompts/<role>.v<N>.md` with a header giving its role, ve
 | `cross_checker.v1.md` | review another model's answer | a second solver model (loop ablation) | JSON `{agree, issue, corrected_answer, confidence}` |
 | `verifier.v1.md` | (superseded by v2, protocol-v2) | | |
 | `verifier.v2.md` | accept or reject before returning; on reject, one retry that tells the model it was wrong and why | deterministic checks first, LLM only when no exact check exists | JSON `{verdict, checks, reason}`; trace logs both attempts |
-| `auditor_claude.v1.md` | explain correctness and error stage | Claude, outside the system, never feeds answers | JSON `{correct, error_stage, explanation}` |
+| `auditor.v1.md` | explain correctness and error stage | an LLM outside the system, never feeds answers | JSON `{correct, error_stage, explanation}` |
 | benchmark standard prompts | single-model baseline rows | lm-eval-harness / lmms-eval task configs, unchanged | as each benchmark defines |
 
 ## Flow
@@ -23,8 +23,6 @@ flowchart LR
     R -->|models, difficulty| S1[Solver: Qwen]
     R --> S2[Solver: Phi]
     R -.->|if kept| S3[Solver: Command A+]
-    G[(Graph memory<br/>GRAFT + EiG-Search or GOAt<br/>long-context / legal only)] -.->|retrieved facts with ids| S1
-    G -.-> S2
     T <-->|TOOL calls and results| S1
     T <--> S2
     S1 -->|N samples, JSON| V[Vote / select<br/>majority on short answers,<br/>public tests on code,<br/>embedding consensus on open text]
@@ -34,7 +32,7 @@ flowchart LR
     C --> F[Verifier<br/>deterministic checks, then LLM if needed]
     F -->|accept| A[Final answer + trace]
     F -->|reject: retry once, told it was wrong + reason| S1
-    A -.->|trace only, after grading| AU[Claude auditor<br/>outside the system]
+    A -.->|trace only, after grading| AU[Auditor<br/>outside the system]
 ```
 
 Solid lines are always on; dotted lines are components switched by the ablations.

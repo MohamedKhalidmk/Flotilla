@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest            # a fresh Linux machine from GitHub for each run
     permissions:
       contents: read                  # read the repo
-      packages: write                 # push images to ghcr.io (used only on main)
+      packages: write                 # push images to ghcr.io (used only on manual runs)
     steps:
       - uses: actions/checkout@v4     # get the code at the commit being tested
 
@@ -22,27 +22,20 @@ jobs:
       - name: Install the service's requirements   # the pinned versions from service/requirements.txt
         run: pip install -r service/requirements.txt -r service/requirements-router.txt
 
-      - name: Research code at the pinned commit   # the one the image uses (ROUTER_REF in the Dockerfile)
-        run: |
-          REF=$(sed -n 's/^ARG ROUTER_REF=//p' Dockerfile)
-          git fetch -q --depth 1 origin "$REF"
-          mkdir -p "$RUNNER_TEMP/flotilla"
-          git archive "$REF" flotilla prompts configs/systems configs/route_sets | tar -x -C "$RUNNER_TEMP/flotilla"
-
       - name: Service tests                        # only service/tests, against the local fake Qwen
         env:
-          ROUTER_DIR: ${{ runner.temp }}/flotilla
+          ROUTER_DIR: ${{ github.workspace }}   # flotilla/, prompts/ and configs/ of this checkout
         run: python -m pytest -v service/tests
 
       - name: Build the image                      # the same Dockerfile you build locally
         run: docker build -t flotilla-api .
 
-      - name: Log in to ghcr.io                    # main or a manual run: GitHub's built-in token, no stored secret
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      - name: Log in to ghcr.io                  # manual runs only: GitHub's built-in token, no stored secret
+        if: github.event_name == 'workflow_dispatch'
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Tag and push the image               # main or a manual run: :<short sha> and :latest
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      - name: Tag and push the image             # manual runs only: :<short sha> and :latest
+        if: github.event_name == 'workflow_dispatch'
         run: |
           IMAGE=ghcr.io/mohamedkhalidmk/flotilla-api
           SHORT=${GITHUB_SHA::7}
@@ -51,8 +44,8 @@ jobs:
           docker push "$IMAGE:$SHORT"
           docker push "$IMAGE:latest"
 
-      - name: Ask flotilla-deploy to deploy it     # main or a manual run: repository_dispatch "new-image" with the tag
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      - name: Ask flotilla-deploy to deploy it   # manual runs only: repository_dispatch "new-image" with the tag
+        if: github.event_name == 'workflow_dispatch'
         env:
           TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}   # a fine-grained token you create (flotilla-deploy, Contents: write)
         run: |

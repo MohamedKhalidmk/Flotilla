@@ -7,7 +7,7 @@
 body{margin:0}
 svg text{font-family:Nun}
 </style></head><body>
-<svg id="art" width="1240" height="530" viewBox="0 0 1240 530"></svg>
+<svg id="art" width="1240" height="500" viewBox="0 0 1240 500"></svg>
 <script>
 const O='#2A2723', NAVY='#22344A', IV='#F3EFE6', CARD='#FFFDF8', LINE='#E2DCCF', INK='#2A2723', INK2='#5F5A52', YEL='#F2C230', RED='#C8362E';
 let h=`<defs>
@@ -18,7 +18,7 @@ let h=`<defs>
 <marker id="arR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9 Z" fill="${RED}"/></marker>
 <filter id="sh" x="-10%" y="-10%" width="120%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#2A2723" flood-opacity=".10"/></filter>
 </defs>`;
-h+=`<rect width="1240" height="530" rx="28" fill="${IV}"/>`;
+h+=`<rect width="1240" height="500" rx="28" fill="${IV}"/>`;
 function head(x,y,s,hat){
   let g=`<g transform="translate(${x} ${y}) scale(${s})">`;
   const HD="M-54 -28 C-56 -66 -28 -86 0 -86 C28 -86 56 -66 54 -28 C52 4 28 22 0 22 C-28 22 -52 4 -54 -28 Z";
@@ -63,11 +63,10 @@ function scard(x,y,w,ht,title,line,{accent=NAVY,icon=null}={}){
 }
 // cards
 h+=card(30,255,140,70,'Question',null,{accent:'#8E887D'});
-h+=card(205,215,225,150,'Router',['the captain: Qwen','picks a route or','a combo per question'],{icon:head(245,281,.42,'captain')});
+h+=card(205,215,225,150,'Router',['a small trained','model picks a route','for each question'],{icon:head(245,281,.42,'captain')});
 const S=[['Fast','thinking off, one answer',NAVY],['Deep','full thinking',NAVY],
-         ['Tools','sympy, Python, constraint checks',NAVY],['Vote','five samples, majority wins',NAVY],
-         ['Memory','GRAFT facts from a T-REx graph',YEL]];
-const SX=480, SW=300, SH=62, SY0=118, SG=78;
+         ['Tools','sympy, Python, constraint checks',NAVY],['Vote','five samples, majority wins',NAVY]];
+const SX=480, SW=300, SH=62, SY0=142, SG=78;
 S.forEach(([t,l,c],i)=>{ const y=SY0+i*SG; h+=scard(SX,y,SW,SH,t,l,{accent:c,icon:head(SX+33,y+44,.25,'crew')}); });
 h+=card(850,215,170,150,'Verifier',['exact checks first,','then an LLM','if none exists']);
 h+=card(1070,255,140,70,'Answer',null,{accent:'#2E7D4F'});
@@ -76,11 +75,11 @@ h+=arrow('M170 290 L201 290');
 S.forEach((_,i)=>{ const y=SY0+i*SG+SH/2; h+=arrow(`M430 290 C455 290 452 ${y} ${SX-4} ${y}`); h+=arrow(`M${SX+SW} ${y} C${SX+SW+28} ${y} ${818} 290 ${846} 290`); });
 h+=arrow('M1020 290 L1066 290');
 // retry loop
-h+=arrow('M935 215 C935 70 760 66 700 112', RED, true);
+h+=arrow('M935 215 C935 90 760 88 700 136', RED, true);
 h+=`<text x="958" y="132" font-size="13" font-weight="800" fill="${RED}">rejected:</text><text x="958" y="150" font-size="13" font-weight="800" fill="${RED}">one retry, told why</text>`;
 // title
 h+=`<text x="30" y="44" font-size="24" font-weight="800" fill="${INK}">How a question sails through</text>`;
-h+=`<text x="30" y="70" font-size="14" font-weight="600" fill="${INK2}">One model, five routes, combined when it helps. Every step is logged</text>`;
+h+=`<text x="30" y="70" font-size="14" font-weight="600" fill="${INK2}">One model, seven routes; the main four are shown. Every step is logged</text>`;
 h+=`<text x="30" y="88" font-size="14" font-weight="600" fill="${INK2}">per question (tokens, GPU time, which route answered and why).</text>`;
 document.getElementById('art').innerHTML=h;
 </script>

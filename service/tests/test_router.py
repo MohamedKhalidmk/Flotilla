@@ -1,4 +1,4 @@
-"""The stage 3 router against the fake Qwen over HTTP, with the research code at the pinned commit (ROUTER_DIR) and a
+"""The stage 3 router against the fake Qwen over HTTP, with this repo's code (ROUTER_DIR) and a
 small policy fitted here on made-up rows; the real policy is private and is checked when it is released."""
 import socket
 import threading

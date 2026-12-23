@@ -22,17 +22,15 @@ either on accuracy or on compute at nearly the same accuracy?
 | Deep+Tools | full | as Tools | 1 |
 | Vote | full | none | 5 at temperature 0.6, majority (public tests on code) |
 | Vote+Tools | full | as Tools | 5 |
-| Memory, Memory+Deep, Vote+Memory, Deep+Tools+Memory | as named | as named | GRAFT facts from the full T-REx graph first, all on Qwen |
 
 Thinking is switched off through Qwen's chat template (`enable_thinking: false`). With tools off, the prompt says no
-tools are available (`prompts/solver.v1.md`, section "No-tool wording"). Memory routes come last, after the GRAFT run
-on the full T-REx graph (test 05).
+tools are available (`prompts/solver.v1.md`, section "No-tool wording").
 
-**Labels.** 1,500 questions from the leakage-checked router pool, never the 5% small test, the full benchmarks, router
-B's 476 held-out questions or GRAFT's 100 FactConsolidation questions; drawn by
-[`flotilla/strategy_items.py`](../../flotilla/strategy_items.py) (seed 20261120: 910 math, 249 science MC,
-249 instruction, 92 code). LongMemEval adds long inputs for the Memory routes. Every route answers every question;
-correctness, tokens, calls and time are kept per question ([`flotilla/strategy_labels.py`](../../flotilla/strategy_labels.py)).
+**Labels.** 1,500 questions from the leakage-checked router pool, never the 5% small test, the full benchmarks or router
+B's 476 held-out questions; drawn by
+[`flotilla/routers/strategy_items.py`](../../flotilla/routers/strategy_items.py) (seed 20261120: 910 math, 249 science MC,
+249 instruction, 92 code). Every route answers every question;
+correctness, tokens, calls and time are kept per question ([`flotilla/routers/strategy_labels.py`](../../flotilla/routers/strategy_labels.py)).
 
 **Split.** 70% train, 15% dev, 15% held-out, stratified by source and task type. Routers iterate on train and dev only.
 Then one evaluation on held-out and one on the 5% small test, both reported even if the router loses.
@@ -79,7 +77,7 @@ benchmarks run once with the final system and once with the best single route on
 ## Revisions
 
 - 2026-11-20: design written; four-route pilot on Nibi.
-- 2026-11-20: plan widened to ten routes (combos and Memory); run-01 holds the six-route pilot and its failure audit.
+- 2026-11-20: plan widened to more routes (combinations); run-01 holds the six-route pilot and its failure audit.
 - 2026-11-20: run-02, six routes on 1,450 questions graded; verifier A-to-D option bug fixed (system.py), instruction
   checker bugs found. Labels to be regraded and affected questions rerun.
 - 2026-11-20: run-03, the 263 affected questions rerun on every route and all labels regraded with the fixed
