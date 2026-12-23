@@ -6,7 +6,7 @@ INT4 weight-only quantization of [Qwen/Qwen3.8-27B](https://huggingface.co/Qwen/
 behind a small router trained with reinforcement learning. For each question, the router picks how the quantized model should
 answer: directly, with full thinking, with tools or by voting. It can then run a second route. The language model's
 linear layers are INT4; the vision tower and `lm_head` stay in BF16. Not a new model: Qwen's weights are only quantized,
-never fine-tuned.
+never fine-tuned. **This release has both parts: the INT4 weights and the trained router.**
 
 | | |
 |---|---|
@@ -17,31 +17,41 @@ never fine-tuned.
 | **System quality** | AIME 2026 **97.5%** (n=120) · GPQA-Diamond 77.8% (n=198) · HumanEval 98.2% · HumanEval+ 94.5% |
 | **Same model without the router** | AIME 2026 79.2% · GPQA-Diamond **80.8%** · HumanEval 95.7% · HumanEval+ 93.3% |
 | **Throughput** | L40S: **593 tok/s** aggregate at 32 users, through the full system |
-| **Router** | A frozen 33M-parameter text encoder plus about 29,000 trained weights |
+| **Router** | A frozen 33M-parameter text encoder plus about 29,000 trained weights, in `router/` (under 1 MB). Non-commercial license |
 
 ## Uses & recommended recipes
 
 ### Quick start
 
-The quantized weights and the trained router are not public yet. The quantized model can be rebuilt with the code in this repo:
+The weights and the router are on Hugging Face: [mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16](https://huggingface.co/mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16).
 
 ```bash
-# 1. Quantize (took 30 minutes and 57 GB of GPU memory on one H100)
-python -m flotilla.core.quantize --model Qwen/Qwen3.8-27B --scheme w4a16_gptq --out ./qwen3.8-27b-w4a16
+# 1. Download the weights and the router
+hf download mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16 --local-dir ./flotilla-w4a16
 
-# 2. Serve on one H100 (L40S: see Serving recipes)
-vllm serve ./qwen3.8-27b-w4a16 --served-model-name qwen_w4a16 --port 8001 \
+# 2. Serve the model on one H100 (L40S: see Serving recipes)
+vllm serve ./flotilla-w4a16 --served-model-name qwen_w4a16 --port 8001 \
   --max-model-len 131072 --max-num-seqs 256 --gpu-memory-utilization 0.92 \
   --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
 
-# 3. Call it (OpenAI-compatible)
-curl http://localhost:8001/v1/chat/completions -H 'Content-Type: application/json' -d '{
-  "model": "qwen_w4a16",
-  "messages": [{"role": "user", "content": "Prove there are infinitely many primes."}]
-}'
+# 3. Put the router in front of it (in a second terminal)
+git clone https://github.com/MohamedKhalidmk/Flotilla && cd Flotilla
+pip install -r service/requirements.txt -r service/requirements-router.txt
+QWEN_URL=http://localhost:8001/v1 QWEN_MODEL=qwen_w4a16 ROUTER_DIR=$PWD \
+  POLICY_PATH=../flotilla-w4a16/router MAX_TOKENS=32768 uvicorn service.app:app --port 8000
+
+# 4. Ask a question
+curl http://localhost:8000/answer -H 'Content-Type: application/json' \
+  -d '{"question": "How many primes are there below 100?", "task_type": "math"}'
 ```
 
-The API that puts the router in front of the model is in [`service/`](service/README.md).
+- **Port 8000 is Flotilla**, with the router. This is the system behind the 97.5% on AIME 2026.
+- **Port 8001 is the INT4 model alone**, an OpenAI-compatible server. It scores 79.2% on the same test.
+- **Some routes run code the model wrote.** Run step 3 in an isolated container with no secrets in it.
+
+To rebuild the weights yourself (30 minutes and 57 GB of GPU memory on one H100):
+`python -m flotilla.core.quantize --model Qwen/Qwen3.8-27B --scheme w4a16_gptq --out ./qwen3.8-27b-w4a16`. The API is described in
+[`service/`](service/README.md).
 
 ### Serving recipes
 
@@ -69,17 +79,14 @@ retries, tokens, whether it was cut off), then keeps the answer or runs a second
 | `forced_rules` | Must check its answer with the rule checker |
 | `self_check` | Checks its own answer and can revise it |
 
-### Router training
+### Router
 
 | Field | Value |
 |---|---|
-| Encoder | `BAAI/bge-small-en-v1.5`, frozen |
-| Heads | For each route: the chance of a right answer (logistic regression) and its cost (ridge regression). One more predicts whether the first answer is right. Five bootstrap copies of each |
-| Exploration | Thompson sampling over the five copies, during training only |
-| Reward | `correct − 0.000011 × (output tokens + 0.18 × input tokens)` |
-| Offline training | 1,450 questions, each answered by every route |
-| Live training | 3,643 new questions on one L40S. Together with the 100-question final test: 69.5M tokens, about US$155 |
-| Calibration | Live answers recalibrate the heads. Calibration error fell from 12.9 to 2.0 points |
+| Text encoder | `BAAI/bge-small-en-v1.5`, frozen |
+| Files | `router/router.npz` (weights, plain numbers) and `router/router.json` (settings). Loading them runs no code from the files |
+| Training questions | 1,450 offline and 2,500 live |
+| Live questions from | DeepScaleR (math), APPS (code), ARC-Challenge and SciQ (science), RLVR-IFeval (instructions) |
 | Contamination control | Exact and near copies (MinHash) of benchmark questions were removed from the live questions. AIME 2026 was not in that check, but the math source (DeepScaleR) is from early 2025, before that contest |
 
 ## Quality
@@ -234,4 +241,6 @@ benchmark it failed instead of teaching it when it is unsure.
 }
 ```
 
-Code: Apache-2.0. The base model, Qwen3.8-27B, is also Apache-2.0.
+- **INT4 weights and code:** Apache-2.0, the same as the base model, Qwen3.8-27B.
+- **Trained router (`router/`):** [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), non-commercial use only. 586 of its 2,500 live
+  training questions came from SciQ, which is CC BY-NC 3.0. The weights work without the router.

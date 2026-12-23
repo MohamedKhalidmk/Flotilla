@@ -31,6 +31,9 @@ of its environment and files, and give it no network beyond Qwen.
 The policy file comes from a learner checkpoint: `python -m service.export_policy checkpoint.joblib policy.joblib` (keeps
 the fitted heads, drops the training rows).
 
+To publish the router, turn that file into plain numbers: `python -m service.policy_file policy.joblib router/` writes
+`router.npz` and `router.json`. `POLICY_PATH` takes either the folder or the joblib file; the folder runs no code when loaded.
+
 Run locally from the repo root against flotilla-deploy's fake Qwen (`dev/fake_qwen/app.py`):
 
 ```bash

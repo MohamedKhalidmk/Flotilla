@@ -1,5 +1,5 @@
 """The stage 3 router against the fake Qwen over HTTP, with this repo's code (ROUTER_DIR) and a
-small policy fitted here on made-up rows; the real policy is private and is checked when it is released."""
+small policy fitted here on made-up rows; the released router checks itself when it is loaded (policy_file.py)."""
 import socket
 import threading
 import time
