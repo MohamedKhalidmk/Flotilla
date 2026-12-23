@@ -64,10 +64,10 @@ Image: `vllm/vllm-openai:v0.32.0`. Speculative decoding was off in every run bel
 
 ## The router
 
-<p align="center"><img src="docs/diagrams/pipeline.png" width="100%" alt="Question, router, routes, verifier with one retry, answer"></p>
+<p align="center"><img src="docs/diagrams/pipeline.png" width="100%" alt="The router picks a first route, the verifier checks the answer, then the router keeps it or chains a second route"></p>
 
 **Step 1** reads the question and picks one of seven routes. **Step 2** looks at how that run went (the verifier's verdict,
-retries, tokens, whether it was cut off), then keeps the answer or runs a second route.
+retries, tokens, whether it was cut off), then keeps the answer or chains a second route. At most two routes run per question.
 
 | Route | What the model does |
 |---|---|
@@ -223,9 +223,11 @@ These are ideas, not results. The first two come first.
    subject. An early version did not help, but it compared answers as raw text, so the same answer written in two ways counted as a
    disagreement. It has to compare meaning before it is tested again.
 3. **Going back.** After a second route, let the router keep the first answer when that one looks better.
-4. **A richer view of the question.** The text encoder is small and frozen. Training it, or adding signals from Qwen itself, may help tell a
+4. **Longer chains.** Let the router chain a third route when it is still not sure. An early version scored 78%, against 81% for this
+   router, in the 100-question final test. That gap is too small to call, so it is worth another try with a better escalation step.
+5. **A richer view of the question.** The text encoder is small and frozen. Training it, or adding signals from Qwen itself, may help tell a
    calculation from a reasoning question.
-5. **Other models.** Test whether a router trained on one model still helps another.
+6. **Other models.** Test whether a router trained on one model still helps another.
 
 A simpler patch would be to escalate more often on science only. We do not plan to do that, because it would tune the router to the
 benchmark it failed instead of teaching it when it is unsure.

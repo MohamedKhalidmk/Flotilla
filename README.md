@@ -12,6 +12,7 @@ A compound system on a few H100s, measured on the same benchmarks and settings a
   <img src="https://img.shields.io/badge/model-Qwen3.8--27B%204--bit-F2C230?style=flat-square" alt="model">
   <img src="https://img.shields.io/badge/serving-vLLM-22344A?style=flat-square" alt="vLLM">
   <img src="https://img.shields.io/badge/license-Apache--2.0-C8362E?style=flat-square" alt="license">
+  <a href="https://huggingface.co/mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16"><img src="https://img.shields.io/badge/model%20card-Hugging%20Face-F2C230?style=flat-square" alt="model card on Hugging Face"></a>
 </p>
 
 ---
@@ -21,13 +22,14 @@ between models added almost nothing. Now the captain (a router) picks a **route*
 fast, think long, use tools, or vote. Every rule for keeping or dropping a part
 was written down **before** the scored run that decided it, so nothing is tuned on the test set.
 
-**All results in one place: the [model card](MODEL_CARD.md).**
+**[Model card on Hugging Face](https://huggingface.co/mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16)**: the INT4 weights, the trained router, every result and how to run it.<br>
+The same card is in this repo: [`MODEL_CARD.md`](MODEL_CARD.md).
 
 ## ⚓ At a glance
 
 | | |
 |---|---|
-| **Model** | Qwen3.8-27B, 4-bit (W4A16, ours), text and images |
+| **Model** | [Qwen3.8-27B, 4-bit](https://huggingface.co/mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16) (W4A16, ours), text and images |
 | **Small-test mean** | [**0.877**](experiments/test-02-model-small-test/table.csv) over 11 benchmarks |
 | **Routes** | Fast, Tools, Deep, Vote, and combinations |
 | **Router** | Trained with reinforcement learning on real Qwen runs; first benchmark scores [below](#-research) |
@@ -35,13 +37,15 @@ was written down **before** the scored run that decided it, so nothing is tuned 
 
 ## 🧭 How it works
 
-<p align="center"><img src="docs/diagrams/pipeline.png" width="100%" alt="Question, router, main routes, verifier with one retry, answer"></p>
+<p align="center"><img src="docs/diagrams/pipeline.png" width="100%" alt="The router picks a first route, the verifier checks the answer, then the router keeps it or chains a second route"></p>
 
-1. **Router.** Reads the question and picks a route or a combination. Trained on questions where every route was tried.
+1. **Router.** Reads the question and picks the first route. Trained on questions where every route was tried.
 2. **Routes.** Fast (thinking off), Deep (full thinking), Tools (`sympy`, Python, constraint checks), Vote (five
    samples, majority).
 3. **Verifier.** Runs exact checks first and only asks an LLM when no exact check exists. If it rejects an answer,
    the route gets one retry and is told why.
+4. **Router again.** Looks at how the run went, then keeps the answer or chains a second route. At most two routes run
+   per question.
 
 Every step is logged per question: tokens, GPU time, which route answered, and why.
 
@@ -170,4 +174,5 @@ Index and rules for adding a test: [`experiments/INDEX.md`](experiments/INDEX.md
 ## License
 
 Apache License 2.0, copyright 2026 Mohamed Khaled. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Models and tools
-downloaded at run time keep their own licenses.
+downloaded at run time keep their own licenses. The trained router on Hugging Face is
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), non-commercial use only.
