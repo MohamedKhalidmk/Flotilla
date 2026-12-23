@@ -19,7 +19,7 @@ A compound system on a few H100s, measured on the same benchmarks and settings a
 
 Flotilla started as a crew of models. The tests cut it to one: Qwen3.8-27B at 4-bit beat the others, and routing
 between models added almost nothing. Now the captain (a router) picks a **route** for each question instead: answer
-fast, think long, use tools, or vote. Every rule for keeping or dropping a part
+fast, think long, use tools, or vote. **Chaining:** it can even chain two routes together for one question. Every rule for keeping or dropping a part
 was written down **before** the scored run that decided it, so nothing is tuned on the test set.
 
 **[Model card on Hugging Face](https://huggingface.co/mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16)**: the INT4 weights, the trained router, every result and how to run it.<br>

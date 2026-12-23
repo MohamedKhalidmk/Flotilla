@@ -4,7 +4,7 @@
 
 INT4 weight-only quantization of [Qwen/Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B) (GPTQ, group size 128), served
 behind a small router trained with reinforcement learning. For each question, the router picks how the quantized model should
-answer: directly, with full thinking, with tools or by voting. It can then run a second route. The language model's
+answer: directly, with full thinking, with tools or by voting. **Chaining:** it can even chain routes together, so one question can go through two of them. The language model's
 linear layers are INT4; the vision tower and `lm_head` stay in BF16. Not a new model: Qwen's weights are only quantized,
 never fine-tuned. **This release has both parts: the INT4 weights and the trained router.**
 
