@@ -29,7 +29,7 @@ The weights and the router are on Hugging Face: [mohamedkhaledmk7/Flotilla-Qwen3
 # 1. Download the weights and the router
 hf download mohamedkhaledmk7/Flotilla-Qwen3.8-27B-W4A16 --local-dir ./flotilla-w4a16
 
-# 2. Serve the model on one H100 (L40S: see Serving recipes)
+# 2. Serve the model on one H100 (for an L40S, use the command under Serving recipes)
 vllm serve ./flotilla-w4a16 --served-model-name qwen_w4a16 --port 8001 \
   --max-model-len 131072 --max-num-seqs 256 --gpu-memory-utilization 0.92 \
   --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
@@ -57,10 +57,22 @@ To rebuild the weights yourself (30 minutes and 57 GB of GPU memory on one H100)
 
 Image: `vllm/vllm-openai:v0.32.0`. Speculative decoding was off in every run below.
 
-| GPU | Changes to the Quick start command |
-|---|---|
-| H100 80 GB | None |
-| L40S 48 GB | Replace `--gpu-memory-utilization 0.92` with `--kv-cache-memory 24000000000`, and turn image and video input off with `--limit-mm-per-prompt.image 0 --limit-mm-per-prompt.video 0` |
+**H100 80 GB**
+
+```bash
+vllm serve ./flotilla-w4a16 --served-model-name qwen_w4a16 --port 8001 \
+  --max-model-len 131072 --max-num-seqs 256 --gpu-memory-utilization 0.92 \
+  --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
+```
+
+**L40S 48 GB** (text only: image and video input are off to save memory)
+
+```bash
+vllm serve ./flotilla-w4a16 --served-model-name qwen_w4a16 --port 8001 \
+  --max-model-len 131072 --max-num-seqs 256 --kv-cache-memory 24000000000 \
+  --limit-mm-per-prompt.image 0 --limit-mm-per-prompt.video 0 \
+  --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
+```
 
 ## The router
 
