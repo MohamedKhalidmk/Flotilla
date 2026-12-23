@@ -1,6 +1,6 @@
 {
   "name": "st-math500-gptoss20b-high",
-  "model": "/scratch/khaledmk/flotilla/hf/hub/models--openai--gpt-oss-20b/snapshots/6cee5e81ee83917806bbde320786a8fb61efebee",
+  "model": "/scratch/USER/flotilla/hf/hub/models--openai--gpt-oss-20b/snapshots/6cee5e81ee83917806bbde320786a8fb61efebee",
   "variant": {
     "chat_template_kwargs": {
       "reasoning_effort": "high"

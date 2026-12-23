@@ -2,7 +2,7 @@
 route, as flotilla/rl/learner.py does in stage 3. Decisions use the ensemble mean (no exploration) and nothing is
 learned while serving.
 
-ROUTER_DIR holds the research code at a pinned commit (flotilla/, prompts/, configs/); the policy is the file the
+ROUTER_DIR holds this repo's flotilla/, prompts/ and configs/; the policy is the file the
 release step registers in MLflow (service/export_policy.py)."""
 import asyncio
 import json
@@ -89,10 +89,13 @@ class Stage3Router:
     @classmethod
     def load(cls, policy_path: str, qwen_url: str, model: str, max_tokens: int = 0) -> "Stage3Router":
         add_router_dir()
-        import joblib
         import torch
         torch.set_num_threads(1)    # small inputs, and the tools' process limit counts threads
         from flotilla.rl.learner import Embedder
+        if Path(policy_path).is_dir():      # router.npz and router.json (service/policy_file.py)
+            from service.policy_file import load
+            return cls(load(policy_path), Embedder(), qwen_url, model, max_tokens)
+        import joblib
         blob = joblib.load(policy_path)
         return cls(blob["policy"] if isinstance(blob, dict) else blob, Embedder(), qwen_url, model, max_tokens)
 

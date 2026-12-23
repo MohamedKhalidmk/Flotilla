@@ -3,6 +3,6 @@
  "n": 16,
  "correct": 12,
  "runs": [
-  "/scratch/khaledmk/flotilla/runs/labeltest-gptoss_alone/smoke"
+  "/scratch/USER/flotilla/runs/labeltest-gptoss_alone/smoke"
  ]
 }

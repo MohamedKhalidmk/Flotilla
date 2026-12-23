@@ -5,8 +5,4 @@ Deep,"full thinking, no tools",1450,0.9524,4791,7.5,42,run-03/graded,labels
 Deep+Tools,full thinking with the tools,1450,0.9428,5278,12.1,5,run-03/graded,labels
 Vote,"full thinking, 5 samples, majority (tests on code)",1450,0.9669,20373,16.4,0,run-03/graded,labels
 Vote+Tools,Vote with the tools in every sample,1450,0.9628,21541,20.0,1,run-03/graded,labels
-Memory,"GRAFT retrieval on the full T-REx base, all on Qwen",,,,,,,planned
-Memory+Deep,"GRAFT facts, then Deep",,,,,,,planned
-Vote+Memory,"GRAFT facts, then Vote",,,,,,,planned
-Deep+Tools+Memory,"GRAFT facts, then Deep+Tools",,,,,,,planned
 Some route right (oracle),"best route per question, known only after trying all",1450,0.9883,,,,run-03/graded,labels

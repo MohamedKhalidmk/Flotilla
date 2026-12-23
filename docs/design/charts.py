@@ -140,7 +140,7 @@ def test04():
     for i, r in enumerate(rows):
         v, g = num(r["accuracy"]), num(r["gpu_seconds_per_question"])
         if v is None:
-            ax.text(0.01, i, "planned (after the GRAFT run)", va="center", fontsize=9.5, color=INK3, style="italic")
+            ax.text(0.01, i, "planned", va="center", fontsize=9.5, color=INK3, style="italic")
             continue
         oracle = r["route"].startswith("Some route")
         ax.barh(i, v, height=0.58, color=RED if oracle else YELLOW if v == best else NAVY, zorder=3)
@@ -162,24 +162,6 @@ def test04():
     save(fig, "test-04-strategy-router")
 
 
-def test05():
-    rows = [r for r in table("test-05-graft-base-graph__table") if num(r["doc_entities_exact_overlap"]) is not None][::-1]
-    fig, ax = plt.subplots(figsize=(9, 4.4), dpi=200)
-    frame(fig, "How much of the documents does the base graph know?",
-          "Share of document entities already in the base graph, by exact name (before Haiku linking)")
-    for i, r in enumerate(rows):
-        v = num(r["doc_entities_exact_overlap"])
-        ax.barh(i, v, height=0.52, color=NAVY if v >= 0.5 else STONE, zorder=3)
-        ax.text(v + 0.01, i, f"{v:.0%}  · {int(r['base_facts']):,} base facts", va="center", fontsize=9.5, weight=800, color=INK)
-    style(ax, [r["variant"].split(" (")[0] for r in rows])
-    ax.set_xlim(0, 1.0)
-    ax.set_xticks([0, .25, .5, .75, 1.0])
-    ax.set_xticklabels(["0", "25%", "50%", "75%", "100%"])
-    fig.text(0.04, 0.02, "Accuracy with each base is in the test table; the full T-REx runs are still going.", fontsize=9, color=INK3)
-    plt.subplots_adjust(left=0.27, right=0.96, top=0.8, bottom=0.13)
-    save(fig, "test-05-graft-base-graph")
-
-
 if __name__ == "__main__":
-    for f in (test01, test02, test03, test04, test05):
+    for f in (test01, test02, test03, test04):
         f()

@@ -22,7 +22,7 @@ curl -s localhost:8000/answer -H 'Content-Type: application/json' -d '{"question
 
 Environment: `QWEN_URL` (OpenAI-compatible base URL, default `http://localhost:8001/v1`) and `QWEN_MODEL` (the
 served model name, default `qwen`; the clusters serve `qwen_w4a16`), `POLICY_PATH` (the router policy; without it every
-question takes one plain Deep call), `ROUTER_DIR` (the research code at the commit pinned in the Dockerfile),
+question takes one plain Deep call), `ROUTER_DIR` (the folder with this repo's `flotilla/`, `prompts/` and `configs/`),
 `MAX_TOKENS` (0 keeps each route's own limit), `ANSWER_TIMEOUT_S`, `MAX_IN_FLIGHT`.
 
 The `tools`, `forced_code` and `self_check` routes run programs the model wrote, inside this container. Keep secrets out
@@ -30,6 +30,9 @@ of its environment and files, and give it no network beyond Qwen.
 
 The policy file comes from a learner checkpoint: `python -m service.export_policy checkpoint.joblib policy.joblib` (keeps
 the fitted heads, drops the training rows).
+
+To publish the router, turn that file into plain numbers: `python -m service.policy_file policy.joblib router/` writes
+`router.npz` and `router.json`. `POLICY_PATH` takes either the folder or the joblib file; the folder runs no code when loaded.
 
 Run locally from the repo root against flotilla-deploy's fake Qwen (`dev/fake_qwen/app.py`):
 
