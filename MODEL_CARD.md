@@ -10,7 +10,7 @@ never fine-tuned.
 
 | | |
 |---|---|
-| **Size** | **19 GB**, including a 1.8 GB multi-token prediction head (BF16 is about 56 GB, −65%) |
+| **Size** | **19 GB**, including the vision tower (0.92 GB) and the multi-token prediction head (0.85 GB). BF16 is about 56 GB (−65%) |
 | **Runs on** | One GPU: NVIDIA L40S (48 GB) or H100 (80 GB), with vLLM |
 | **Context** | 131,072 tokens on both |
 | **Quantization quality** | MATH-500 **0.984** · FP8 0.984 · BF16 0.978 |
@@ -78,7 +78,7 @@ retries, tokens, whether it was cut off), then keeps the answer or runs a second
 | Exploration | Thompson sampling over the five copies, during training only |
 | Reward | `correct − 0.000011 × (output tokens + 0.18 × input tokens)` |
 | Offline training | 1,450 questions, each answered by every route |
-| Live training | 3,643 new questions on one L40S: 69.5M tokens, about US$155 |
+| Live training | 3,643 new questions on one L40S. Together with the 100-question final test: 69.5M tokens, about US$155 |
 | Calibration | Live answers recalibrate the heads. Calibration error fell from 12.9 to 2.0 points |
 | Contamination control | Exact and near copies (MinHash) of benchmark questions were removed from the live questions. AIME 2026 was not in that check, but the math source (DeepScaleR) is from early 2025, before that contest |
 
@@ -174,7 +174,7 @@ These are the configured limits. Prompts close to 131K tokens were not tested.
 |---|---|
 | Architecture | `Qwen3_5ForConditionalGeneration`, 27B dense, text and vision |
 | Quantized | The language model's linear layers: W4A16, INT4, group size 128, GPTQ, compressed-tensors format |
-| Kept in BF16 | Vision tower and `lm_head` |
+| Kept in BF16 | Vision tower, multi-token prediction head and `lm_head` |
 | GPTQ settings | Static activation ordering, dampening 0.01 |
 | Calibration | 512 samples × 2,048 tokens from `ultrachat_200k`, text only |
 | Tools | llm-compressor 0.15.0, compressed-tensors 0.20.1 |
